@@ -47,3 +47,4 @@ describe('HealthService', () => {
     await expect(service.getReadiness()).rejects.toThrow(ServiceUnavailableException);
   });
 });
+

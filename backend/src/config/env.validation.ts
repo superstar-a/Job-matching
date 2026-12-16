@@ -4,6 +4,10 @@ export interface ValidatedEnv {
   DATABASE_URL: string;
   REDIS_URL: string;
   CORS_ORIGIN: string;
+  JWT_ACCESS_SECRET: string;
+  JWT_REFRESH_SECRET: string;
+  JWT_ACCESS_EXPIRES_IN: string;
+  JWT_REFRESH_EXPIRES_IN: string;
 }
 
 const ALLOWED_ENVS = new Set(['development', 'test', 'production']);
@@ -32,13 +36,31 @@ export function validateEnv(config: Record<string, unknown>): ValidatedEnv {
     throw new Error('REDIS_URL must be a valid Redis connection string (redis://...).');
   }
 
-  const corsOrigin = String(config.CORS_ORIGIN ?? 'http://localhost:3000').trim();
+  const jwtAccessSecret = String(
+    config.JWT_ACCESS_SECRET ??
+      (nodeEnv === 'production' ? '' : 'local_dev_access_secret_minimum_32_characters'),
+  ).trim();
+  if (jwtAccessSecret.length < 16) {
+    throw new Error('JWT_ACCESS_SECRET must be at least 16 characters.');
+  }
+
+  const jwtRefreshSecret = String(
+    config.JWT_REFRESH_SECRET ??
+      (nodeEnv === 'production' ? '' : 'local_dev_refresh_secret_minimum_32_characters'),
+  ).trim();
+  if (jwtRefreshSecret.length < 16) {
+    throw new Error('JWT_REFRESH_SECRET must be at least 16 characters.');
+  }
 
   return {
     NODE_ENV: nodeEnv as ValidatedEnv['NODE_ENV'],
     PORT: port,
     DATABASE_URL: databaseUrl,
     REDIS_URL: redisUrl,
-    CORS_ORIGIN: corsOrigin,
+    CORS_ORIGIN: String(config.CORS_ORIGIN ?? 'http://localhost:3000').trim(),
+    JWT_ACCESS_SECRET: jwtAccessSecret,
+    JWT_REFRESH_SECRET: jwtRefreshSecret,
+    JWT_ACCESS_EXPIRES_IN: String(config.JWT_ACCESS_EXPIRES_IN ?? '15m').trim(),
+    JWT_REFRESH_EXPIRES_IN: String(config.JWT_REFRESH_EXPIRES_IN ?? '7d').trim(),
   };
 }

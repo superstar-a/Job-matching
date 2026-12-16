@@ -12,7 +12,7 @@ Tài liệu này có 2 nhiệm vụ:
 |---|---|---|---|---|
 | **GĐ 0** | `docs/v2-architecture-foundation` | Chốt kiến trúc, ERD PostgreSQL, API/MLOps spec, quy chuẩn Git & CI/CD | Bộ tài liệu `docs/` hoàn chỉnh, nhánh `archive/v1-legacy` đã backup, bạn nắm rõ toàn bộ thiết kế | ✅ Hoàn thành |
 | **GĐ 1** | `chore/v2-foundation-and-cicd` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | ✅ Hoàn thành (PR #7) |
-| **GĐ 2** | `feat/auth-and-database` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ⬜ Chưa làm |
+| **GĐ 2** | `feat/database-auth-rbac` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ✅ Hoàn thành (PR #8) |
 | **GĐ 3** | `feat/jobs-and-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ⬜ Chưa làm |
 | **GĐ 4** | `feat/cv-minio-ai-matching` | Upload CV (PDF/DOCX) lên MinIO + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ⬜ Chưa làm |
 | **GĐ 5** | `feat/frontend-e2e-release` | Hoàn thiện UI người dùng thật (Ứng viên, Recruiter, Admin) nối 100% API thật + **Playwright E2E Test** + CD Release + Bộ câu hỏi bảo vệ | Toàn bộ luồng chính pass E2E trên trình duyệt; CD build & push production images lên GHCR; hoàn tất File Map & tài liệu bảo vệ | ⬜ Chưa làm |
@@ -77,4 +77,16 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `ai-service/app/main.py` & `app/core/*` | Khung FastAPI có `lifespan` load model 1 lần, bảo vệ `/internal/v1/*` bằng `X-Internal-Api-Key` (`secrets.compare_digest`) | Tách biệt training trên Colab và inference nhẹ trên CPU local, chống truy cập trái phép vào AI Service. |
 | `frontend/src/App.tsx`, `src/api/healthApi.ts`, `nginx.conf` | Khung React 19 + TypeScript + Tailwind v4 + Vitest + Nginx reverse proxy `/api` & `/health` sang Backend | Sẵn sàng cho người dùng thật với SPA routing & non-root Nginx. |
 
-*(Các phần Giai đoạn 2 → 5 sẽ được bổ sung tiếp ở PR #8 → #11.)*
+### Giai đoạn 2 — 13 Bảng PostgreSQL, Migration, Seed & Auth/RBAC (PR #8)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `backend/prisma/schema.prisma` | Định nghĩa đầy đủ 13 bảng PostgreSQL (`users`, `refresh_tokens`, `candidate_profiles`, `companies`, `jobs`, `skills`, `job_skills`, `cvs`, `cv_skills`, `match_results`, `applications`, `saved_jobs`, `audit_logs`) kèm UUID, JSONB và Composite Index | Đây là bản thiết kế dữ liệu trung tâm khớp 1-1 với `docs/02-DATABASE-ERD.md`. |
+| `backend/prisma/migrations/*/migration.sql` | File SQL migration có version & checksum do Prisma tự sinh | Chuẩn doanh nghiệp: chạy `prisma migrate deploy` an toàn trên CI/Production thay vì `db push`. |
+| `backend/prisma/seed.ts` | Khởi tạo dữ liệu mẫu idempotent (`upsert`): 34 kỹ năng IT, 3 tài khoản demo (`Admin`, `Recruiter`, `Candidate`), 2 công ty và 5 JD mẫu | Giúp bật dự án lên là có ngay dữ liệu thật để kiểm thử & demo bảo vệ. |
+| `backend/src/modules/auth/auth.service.ts` | Xử lý Đăng ký (`bcrypt` 10 rounds), Đăng nhập, **Refresh Token Rotation** (lưu SHA-256 hash trong DB) và **Reuse Detection** (thu hồi toàn bộ phiên nếu token cũ bị đánh cắp và dùng lại) + ghi `AuditLog` | Thể hiện kiến thức bảo mật Auth chuẩn doanh nghiệp (OWASP). |
+| `backend/src/modules/auth/guards/*` | `JwtAuthGuard` xác thực Access Token + kiểm tra tài khoản `ACTIVE`; `RolesGuard` kiểm tra `@Roles(Role.ADMIN / RECRUITER / CANDIDATE)` | Tách rõ Authentication (bạn là ai) và Authorization (bạn có quyền làm gì). |
+| `backend/src/modules/users/*` | Cập nhật `CandidateProfile` cho ứng viên + Quản trị danh sách và khóa/mở tài khoản dành riêng cho `ADMIN` (tự động thu hồi refresh token khi khóa) | Đảm bảo phân quyền RBAC và chặn Admin tự khóa chính mình. |
+| `backend/test/integration/auth-rbac.integration.spec.ts` | Integration Test chạy trên PostgreSQL 16 + Redis 7 thật: kiểm tra toàn bộ vòng đời đăng ký, trùng email 409, rotation, reuse detection, RBAC 403 và khóa tài khoản | Chứng minh hệ thống Auth & RBAC hoạt động thật với CSDL, không chỉ mock. |
+
+*(Các phần Giai đoạn 3 → 5 sẽ được bổ sung tiếp ở PR #9 → #11.)*

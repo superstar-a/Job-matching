@@ -26,3 +26,4 @@ describe('HealthController', () => {
     await expect(controller.ready()).resolves.toEqual(readyRes);
   });
 });
+

@@ -4,3 +4,4 @@
   "framework": "explainable-baseline",
   "description": "Default lightweight baseline metadata. Replace with Colab-trained matcher.joblib + metadata after training."
 }
+
