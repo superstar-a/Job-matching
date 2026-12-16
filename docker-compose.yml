@@ -1,7 +1,6 @@
 # ==============================================================================
-# Job-Matching v2 — Local Infrastructure & Services (100% Local, Pinned Digests)
-# Bước 1A: Hạ tầng lõi (PostgreSQL 16 + Redis 7 + RustFS S3-Compatible Storage)
-# Các service ứng dụng (backend, ai-service, frontend) sẽ được gắn tiếp ở Bước 1B.
+# Job-Matching v2 — Full Local Stack (6 Containers, Pinned Digests, No AWS)
+# Chạy toàn hệ thống: docker compose up -d --build
 # ==============================================================================
 
 services:
@@ -43,6 +42,8 @@ services:
       - "yes"
       - --requirepass
       - "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
@@ -55,8 +56,6 @@ services:
       timeout: 3s
       retries: 5
       start_period: 3s
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
 
   # 3. RustFS (viết bằng Rust) — Object Storage chuẩn S3 chạy local thay AWS S3
   storage:
@@ -85,6 +84,107 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+
+  # 4. AI & Crawler Microservice (FastAPI + Python)
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: job-ai-service
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      ENVIRONMENT: ${NODE_ENV:-development}
+      PORT: 8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY is required}
+      STORAGE_ENDPOINT: http://storage:9000
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-rustfsadmin}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
+      STORAGE_BUCKET_CVS: ${STORAGE_BUCKET_CVS:-job-matching-cvs}
+    ports:
+      - "${AI_SERVICE_PORT:-8000}:8000"
+    volumes:
+      - ./ai-service/models:/app/models
+    networks:
+      - job_matching_net
+    depends_on:
+      storage:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # 5. Backend API Gateway (NestJS + Prisma + PostgreSQL)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: job-backend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-job_matching}?schema=public
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      CORS_ORIGIN: http://localhost:${FRONTEND_PORT:-3000}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      AI_SERVICE_URL: http://ai-service:8000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:?INTERNAL_API_KEY is required}
+      STORAGE_ENDPOINT: http://storage:9000
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-rustfsadmin}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
+      STORAGE_BUCKET_CVS: ${STORAGE_BUCKET_CVS:-job-matching-cvs}
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    networks:
+      - job_matching_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+      ai-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # 6. Frontend Web App (React + Vite -> Nginx non-root)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: job-frontend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks:
+      - job_matching_net
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
 volumes:
   postgres_data:

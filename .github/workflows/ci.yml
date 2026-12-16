@@ -1,41 +1,33 @@
-name: Continuous Integration (CI)
+name: Continuous Integration (Enterprise CI)
 
 on:
   push:
-    branches: [ main, master, develop ]
-    paths:
-      - 'frontend/**'
-      - 'backend/**'
-      - 'ai-service/**'
-      - 'docker-compose.yml'
-      - '.github/workflows/ci.yml'
+    branches: [ main, develop ]
   pull_request:
-    branches: [ main, master, develop ]
-    paths:
-      - 'frontend/**'
-      - 'backend/**'
-      - 'ai-service/**'
-      - 'docker-compose.yml'
-      - '.github/workflows/ci.yml'
+    branches: [ main, develop ]
   workflow_dispatch:
 
-# 1. Tự động hủy lượt chạy cũ khi có commit mới
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  # 2. Phát hiện các thư mục thay đổi để chỉ chạy job tương ứng
+  # ============================================================================
+  # 1. Detect Changed Areas
+  # ============================================================================
   detect-changes:
-    name: Detect Changed Folders
+    name: Detect Changed Areas
     runs-on: ubuntu-latest
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       backend: ${{ steps.filter.outputs.backend }}
       ai-service: ${{ steps.filter.outputs.ai-service }}
+      infra: ${{ steps.filter.outputs.infra }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Paths Filter
         uses: dorny/paths-filter@v3
@@ -44,151 +36,313 @@ jobs:
           filters: |
             frontend:
               - 'frontend/**'
+              - '.github/workflows/ci.yml'
             backend:
               - 'backend/**'
+              - '.github/workflows/ci.yml'
             ai-service:
               - 'ai-service/**'
+              - '.github/workflows/ci.yml'
+            infra:
+              - 'docker-compose*.yml'
+              - '.github/workflows/ci.yml'
 
-  # --- FRONTEND CI ---
-  frontend-ci:
-    name: Frontend (Vite + React) CI
+  # ============================================================================
+  # 2. DevSecOps — Secret Scanning (Gitleaks) & Compose Validation
+  # ============================================================================
+  security-and-infra:
+    name: Security Scan (Gitleaks) & Infra Check
     runs-on: ubuntu-latest
-    needs: detect-changes
-    if: ${{ needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: 20
-          cache: 'npm'
-          cache-dependency-path: frontend/package-lock.json
+          fetch-depth: 0
 
-      - name: Install dependencies
-        run: npm ci
-        working-directory: ./frontend
+      - name: Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Type check
-        run: npx tsc --noEmit
-        working-directory: ./frontend
+      - name: Validate Docker Compose Files
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+          docker compose -f docker-compose.test.yml config --quiet
+          rm -f .env
 
-      - name: Build frontend
-        run: npm run build
-        working-directory: ./frontend
-
-  # --- BACKEND CI ---
+  # ============================================================================
+  # 3. Backend CI — Lint, Typecheck, Audit, Unit Test (Cov), Integration Test (PG + Redis)
+  # ============================================================================
   backend-ci:
-    name: Backend (NestJS) CI
+    name: Backend CI (NestJS + PostgreSQL + Redis)
     runs-on: ubuntu-latest
     needs: detect-changes
     if: ${{ needs.detect-changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
+    services:
+      postgres:
+        image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+        env:
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: job_matching_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd="pg_isready -U test_user -d job_matching_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://test_user:test_password@localhost:5433/job_matching_test?schema=public
+      REDIS_URL: redis://localhost:6380
+      JWT_ACCESS_SECRET: ci_test_access_secret_minimum_32_characters_long
+      JWT_REFRESH_SECRET: ci_test_refresh_secret_minimum_32_characters_long
+      INTERNAL_API_KEY: ci_test_internal_api_key_value
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
 
       - name: Install dependencies
+        working-directory: ./backend
         run: npm ci
-        working-directory: ./backend
 
-      - name: Generate Prisma Client
-        run: npx prisma generate
+      - name: Dependency Security Audit (High/Critical)
         working-directory: ./backend
+        run: npm audit --audit-level=high --omit=dev
 
-      - name: Quality Gate - Lint check
-        run: npm run lint
+      - name: Prisma Validate & Generate
         working-directory: ./backend
+        run: |
+          npm run prisma:validate
+          npm run prisma:generate
 
-      - name: Run unit tests
+      - name: Lint & Typecheck
+        working-directory: ./backend
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Unit Tests & Coverage Gate
+        working-directory: ./backend
         run: npm run test
-        working-directory: ./backend
 
-      - name: Build backend
+      - name: Push / Deploy Schema to CI PostgreSQL & Run Integration Tests
+        working-directory: ./backend
+        run: |
+          if [ -d prisma/migrations ] && [ "$(ls -A prisma/migrations)" ]; then
+            npx prisma migrate deploy
+          else
+            npx prisma db push --skip-generate
+          fi
+          npm run test:integration
+
+      - name: Production Build
+        working-directory: ./backend
         run: npm run build
-        working-directory: ./backend
 
-  # --- AI SERVICE CI ---
+  # ============================================================================
+  # 4. AI Service CI — Ruff, Mypy, Bandit SAST, pip-audit, Unit & Integration Tests
+  # ============================================================================
   ai-service-ci:
-    name: AI Service (FastAPI) CI
+    name: AI Service CI (FastAPI + Pytest + SAST)
     runs-on: ubuntu-latest
     needs: detect-changes
     if: ${{ needs.detect-changes.outputs.ai-service == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
           cache: 'pip'
-          cache-dependency-path: ai-service/requirements.txt
+          cache-dependency-path: |
+            ai-service/requirements.txt
+            ai-service/requirements-dev.txt
 
-      - name: Install dependencies & dev tools
+      - name: Install dependencies
+        working-directory: ./ai-service
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install ruff pytest
-        working-directory: ./ai-service
+          pip install -r requirements-dev.txt
 
-      - name: Quality Gate - Static Analysis & Lint (Ruff)
-        run: ruff check .
+      - name: Ruff Lint & Format Check
         working-directory: ./ai-service
+        run: |
+          ruff check .
+          ruff format --check .
 
-      - name: Python Syntax & Compilation Check
-        run: python -m py_compile main.py
+      - name: Mypy Static Typecheck
         working-directory: ./ai-service
+        run: mypy app
 
-  # --- DOCKER BUILD CHECK (Với GitHub Actions Layer Cache) ---
-  docker-build-check:
-    name: Docker Container Build Check
+      - name: Bandit SAST Security Scan
+        working-directory: ./ai-service
+        run: bandit -r app -c pyproject.toml
+
+      - name: Python Dependency Audit (pip-audit)
+        working-directory: ./ai-service
+        run: pip-audit -r requirements.txt
+
+      - name: Unit & Integration Tests (Pytest + Coverage Gate)
+        working-directory: ./ai-service
+        run: pytest tests/unit tests/integration
+
+  # ============================================================================
+  # 5. Frontend CI — ESLint, Typecheck, Audit, Vitest Unit Test (Cov), Build
+  # ============================================================================
+  frontend-ci:
+    name: Frontend CI (React + Vite + Vitest)
     runs-on: ubuntu-latest
-    needs: [detect-changes, frontend-ci, backend-ci, ai-service-ci]
-    if: always() && (needs.frontend-ci.result == 'success' || needs.frontend-ci.result == 'skipped') && (needs.backend-ci.result == 'success' || needs.backend-ci.result == 'skipped') && (needs.ai-service-ci.result == 'success' || needs.ai-service-ci.result == 'skipped') && (needs.detect-changes.outputs.frontend == 'true' || needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.ai-service == 'true' || github.event_name == 'workflow_dispatch')
+    needs: detect-changes
+    if: ${{ needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build Frontend Docker Image (GHA Cache)
-        if: ${{ needs.detect-changes.outputs.frontend == 'true' }}
-        uses: docker/build-push-action@v5
+      - uses: actions/setup-node@v4
         with:
-          context: ./frontend
-          file: ./frontend/Dockerfile.dev
-          push: false
-          tags: job-matching-frontend:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Build Backend Docker Image (GHA Cache)
-        if: ${{ needs.detect-changes.outputs.backend == 'true' }}
-        uses: docker/build-push-action@v5
+      - name: Install dependencies
+        working-directory: ./frontend
+        run: npm ci
+
+      - name: Dependency Security Audit (High/Critical)
+        working-directory: ./frontend
+        run: npm audit --audit-level=high --omit=dev
+
+      - name: Lint & Typecheck
+        working-directory: ./frontend
+        run: |
+          npm run lint
+          npm run typecheck
+
+      - name: Unit Tests & Coverage Gate (Vitest)
+        working-directory: ./frontend
+        run: npm run test
+
+      - name: Production Build
+        working-directory: ./frontend
+        run: npm run build
+
+  # ============================================================================
+  # 6. Multi-Stage Production Docker Build & Trivy Container Vulnerability Scan
+  # ============================================================================
+  docker-build-and-scan:
+    name: Docker Production Build & Trivy Scan
+    runs-on: ubuntu-latest
+    needs: [detect-changes, security-and-infra, backend-ci, ai-service-ci, frontend-ci]
+    if: |
+      always() &&
+      needs.security-and-infra.result == 'success' &&
+      (needs.backend-ci.result == 'success' || needs.backend-ci.result == 'skipped') &&
+      (needs.ai-service-ci.result == 'success' || needs.ai-service-ci.result == 'skipped') &&
+      (needs.frontend-ci.result == 'success' || needs.frontend-ci.result == 'skipped') &&
+      (needs.detect-changes.outputs.frontend == 'true' || needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.ai-service == 'true' || github.event_name == 'workflow_dispatch')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build Backend Production Image
+        if: ${{ needs.detect-changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
+        uses: docker/build-push-action@v6
         with:
           context: ./backend
-          file: ./backend/Dockerfile.dev
-          push: false
-          tags: job-matching-backend:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          file: ./backend/Dockerfile
+          load: true
+          tags: job-matching-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
-      - name: Build AI Service Docker Image (GHA Cache)
-        if: ${{ needs.detect-changes.outputs.ai-service == 'true' }}
-        uses: docker/build-push-action@v5
+      - name: Trivy Scan — Backend Image
+        if: ${{ needs.detect-changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: job-matching-backend:ci
+          format: table
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Build AI Service Production Image
+        if: ${{ needs.detect-changes.outputs.ai-service == 'true' || github.event_name == 'workflow_dispatch' }}
+        uses: docker/build-push-action@v6
         with:
           context: ./ai-service
           file: ./ai-service/Dockerfile
-          push: false
-          tags: job-matching-ai:test
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          load: true
+          tags: job-matching-ai:ci
+          cache-from: type=gha,scope=ai-service
+          cache-to: type=gha,mode=max,scope=ai-service
+
+      - name: Trivy Scan — AI Service Image
+        if: ${{ needs.detect-changes.outputs.ai-service == 'true' || github.event_name == 'workflow_dispatch' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: job-matching-ai:ci
+          format: table
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Build Frontend Production Image
+        if: ${{ needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          load: true
+          tags: job-matching-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Trivy Scan — Frontend Image
+        if: ${{ needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: job-matching-frontend:ci
+          format: table
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+  # ============================================================================
+  # 7. Final Required CI Gate (Use this single check in GitHub Branch Protection)
+  # ============================================================================
+  ci-gate:
+    name: CI Quality Gate
+    runs-on: ubuntu-latest
+    needs: [security-and-infra, backend-ci, ai-service-ci, frontend-ci, docker-build-and-scan]
+    if: always()
+    steps:
+      - name: Evaluate All Jobs
+        run: |
+          for result in \
+            "${{ needs.security-and-infra.result }}" \
+            "${{ needs.backend-ci.result }}" \
+            "${{ needs.ai-service-ci.result }}" \
+            "${{ needs.frontend-ci.result }}" \
+            "${{ needs.docker-build-and-scan.result }}"; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "CI Gate FAILED (job result: $result)"
+              exit 1
+            fi
+          done
+          echo "CI Quality Gate PASSED!"

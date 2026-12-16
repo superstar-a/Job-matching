@@ -11,7 +11,7 @@ Tài liệu này có 2 nhiệm vụ:
 | Giai đoạn | Nhánh đề xuất | Mục tiêu cốt lõi | Tiêu chí hoàn thành (Definition of Done) | Trạng thái |
 |---|---|---|---|---|
 | **GĐ 0** | `docs/v2-architecture-foundation` | Chốt kiến trúc, ERD PostgreSQL, API/MLOps spec, quy chuẩn Git & CI/CD | Bộ tài liệu `docs/` hoàn chỉnh, nhánh `archive/v1-legacy` đã backup, bạn nắm rõ toàn bộ thiết kế | ✅ Hoàn thành |
-| **GĐ 1** | `chore/v2-foundation-ci` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | 🔄 Đang làm (xong 1A) |
+| **GĐ 1** | `chore/v2-foundation-and-cicd` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | ✅ Hoàn thành (PR #7) |
 | **GĐ 2** | `feat/auth-and-database` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ⬜ Chưa làm |
 | **GĐ 3** | `feat/jobs-and-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ⬜ Chưa làm |
 | **GĐ 4** | `feat/cv-minio-ai-matching` | Upload CV (PDF/DOCX) lên MinIO + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ⬜ Chưa làm |
@@ -59,4 +59,22 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `docker-compose.yml` | Khởi chạy 3 container hạ tầng (**PostgreSQL 16.16**, **Redis 7.4.12**, **RustFS**) khóa cứng bằng `@sha256` digest, có `healthcheck`, `volumes`, `networks` và `no-new-privileges:true` | Khóa digest `@sha256` đảm bảo mọi máy và CI dùng chính xác cùng 1 bản image đến từng byte; `healthcheck` giúp các service phụ thuộc khởi động đúng thứ tự. |
 | `docker-compose.test.yml` | Hạ tầng PostgreSQL (`:5433`) & Redis (`:6380`) lưu hoàn toàn trên RAM (`tmpfs`) phục vụ chạy Integration Test | Tách biệt hoàn toàn với DB dev để chạy test siêu nhanh và không bao giờ làm hỏng dữ liệu đang code. |
 
-*(Các phần Bước 1B → Giai đoạn 5 sẽ được bổ sung ngay khi chúng ta dựng từng phần.)*
+### Giai đoạn 1B & 1C — Khung Monorepo v2 + Enterprise CI/CD (PR #7)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `.github/workflows/ci.yml` | CI chuẩn doanh nghiệp: Detect changes, Gitleaks secret scan, npm/pip audit, Bandit SAST, Ruff, Mypy, ESLint, Typecheck, Unit Test + Coverage Gate, Integration Test (PostgreSQL 16 + Redis 7), Multi-stage Docker Build + Trivy Scan & `CI Quality Gate` | Chứng minh mọi PR vào `main` đều qua đủ 5 lớp kiểm tra tự động: Bảo mật, Chất lượng code, Unit Test, Integration Test với DB thật và Container Scan. |
+| `.github/workflows/cd.yml` | CD build & push 3 Production Docker Images lên GHCR gắn tag SHA & SemVer (kèm SSH deploy + smoke test tùy chọn) | Tách biệt rõ CI (kiểm tra) và CD (đóng gói/phát hành bản production). |
+| `.github/dependabot.yml` | Tự động tạo PR vá lỗ hổng bảo mật thư viện hàng tuần (npm, pip, Docker, GitHub Actions) | Giữ phụ thuộc luôn an toàn trong vận hành thực tế. |
+| `backend/src/config/env.validation.ts` | Kiểm tra toàn bộ biến môi trường ngay khi khởi động (Fail-fast) | Tránh server chạy với cấu hình thiếu/sai `DATABASE_URL` hay `REDIS_URL`. |
+| `backend/src/common/interceptors/*` | `RequestIdInterceptor` gắn `X-Request-Id` truy vết xuyên suốt; `ResponseInterceptor` bọc JSON chuẩn `{ success, data, requestId }` | Chuẩn hóa hợp đồng API và giúp truy vết lỗi nhanh qua log. |
+| `backend/src/common/filters/http-exception.filter.ts` | Bắt mọi exception (kể cả 404/500), giấu chi tiết nội bộ ở lỗi 500 và trả format lỗi thống nhất | Tránh rò rỉ stacktrace/SQL ra ngoài cho người dùng cuối. |
+| `backend/src/common/logger/json-logger.service.ts` | Structured JSON Logger phục vụ production observability | Dễ tích hợp với ELK/Loki/Grafana khi triển khai thật. |
+| `backend/src/prisma/*` & `backend/src/redis/*` | Module toàn cục kết nối PostgreSQL (Prisma) và Redis (`ioredis`) có graceful shutdown | Đảm bảo đóng kết nối sạch khi tắt container và dễ mock trong Unit Test. |
+| `backend/src/modules/health/*` | Cung cấp `/health/live` (liveness) và `/health/ready` (kiểm tra thật PostgreSQL + Redis) | Docker Compose và CD dùng 2 endpoint này để biết service đã sẵn sàng nhận traffic chưa. |
+| `backend/test/integration/health.integration.spec.ts` | Integration test gọi HTTP thật qua Supertest tới PostgreSQL 16 + Redis 7 container | Xác minh toàn bộ pipeline HTTP → Interceptor → Controller → Prisma/Redis hoạt động thật. |
+| `backend/Dockerfile`, `ai-service/Dockerfile`, `frontend/Dockerfile` | Multi-stage Production Dockerfile khóa cứng `@sha256` base image, chạy bằng non-root user + có `HEALTHCHECK` | Ảnh nhẹ, không chứa devDependencies/source thừa, an toàn khi chạy production. |
+| `ai-service/app/main.py` & `app/core/*` | Khung FastAPI có `lifespan` load model 1 lần, bảo vệ `/internal/v1/*` bằng `X-Internal-Api-Key` (`secrets.compare_digest`) | Tách biệt training trên Colab và inference nhẹ trên CPU local, chống truy cập trái phép vào AI Service. |
+| `frontend/src/App.tsx`, `src/api/healthApi.ts`, `nginx.conf` | Khung React 19 + TypeScript + Tailwind v4 + Vitest + Nginx reverse proxy `/api` & `/health` sang Backend | Sẵn sàng cho người dùng thật với SPA routing & non-root Nginx. |
+
+*(Các phần Giai đoạn 2 → 5 sẽ được bổ sung tiếp ở PR #8 → #11.)*

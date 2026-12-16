@@ -1,8 +1,9 @@
-name: Continuous Deployment (CD)
+name: Continuous Deployment (Production CD)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+    tags: [ 'v*.*.*' ]
   workflow_dispatch:
 
 concurrency:
@@ -11,86 +12,81 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ${{ github.repository_owner }}
 
 jobs:
   build-and-push:
-    name: Build & Push Docker Images
+    name: Build & Push Production Images to GHCR
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            context: ./backend
+            dockerfile: ./backend/Dockerfile
+          - service: ai-service
+            context: ./ai-service
+            dockerfile: ./ai-service/Dockerfile
+          - service: frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GitHub Container Registry (GHCR)
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Convert repo name to lowercase
-        run: |
-          echo "OWNER_LOWERCASE=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')" >> $GITHUB_ENV
-
-      - name: Build & Push Frontend Image
-        uses: docker/build-push-action@v5
+      - name: Extract Docker Metadata (SHA + SemVer tags)
+        id: meta
+        uses: docker/metadata-action@v5
         with:
-          context: ./frontend
-          file: ./frontend/Dockerfile.dev
-          push: true
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/job-matching-${{ matrix.service }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER_LOWERCASE }}/job-matching-frontend:latest
-            ${{ env.REGISTRY }}/${{ env.OWNER_LOWERCASE }}/job-matching-frontend:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build & Push Backend Image
-        uses: docker/build-push-action@v5
+      - name: Build & Push Production Image
+        uses: docker/build-push-action@v6
         with:
-          context: ./backend
-          file: ./backend/Dockerfile.dev
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
           push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER_LOWERCASE }}/job-matching-backend:latest
-            ${{ env.REGISTRY }}/${{ env.OWNER_LOWERCASE }}/job-matching-backend:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
-      - name: Build & Push AI Service Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./ai-service
-          file: ./ai-service/Dockerfile
-          push: true
-          tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER_LOWERCASE }}/job-matching-ai-service:latest
-            ${{ env.REGISTRY }}/${{ env.OWNER_LOWERCASE }}/job-matching-ai-service:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  deploy:
-    name: Deploy to Production Server via SSH
+  deploy-ssh:
+    name: Deploy to VPS Server (Optional — when SSH_HOST is configured)
     runs-on: ubuntu-latest
     needs: build-and-push
     if: ${{ vars.SSH_HOST != '' }}
     steps:
-      - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+      - name: Deploy & Smoke Test via SSH
+        uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USERNAME }}
           key: ${{ secrets.SSH_KEY }}
           port: ${{ secrets.SSH_PORT || 22 }}
           script: |
-            cd /opt/job-matching || exit 1
+            set -euo pipefail
+            cd /opt/job-matching
             git pull origin main
             docker compose pull
             docker compose up -d --remove-orphans
+            docker compose exec -T backend npx prisma migrate deploy
+            curl -fsS http://127.0.0.1:4000/health/ready
             docker image prune -f
