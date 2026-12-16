@@ -1,0 +1,76 @@
+name: End-to-End Tests (Full Stack Playwright)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e-full-stack:
+    name: Full-Stack Docker Compose + Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Prepare Local Environment for Full-Stack E2E
+        run: |
+          cat << 'EOF' > .env
+          NODE_ENV=development
+          FRONTEND_PORT=3000
+          BACKEND_PORT=4000
+          AI_SERVICE_PORT=8000
+          POSTGRES_USER=postgres
+          POSTGRES_PASSWORD=e2e_postgres_password_secure
+          POSTGRES_DB=job_matching
+          POSTGRES_PORT=5432
+          DATABASE_URL=postgresql://postgres:e2e_postgres_password_secure@localhost:5432/job_matching?schema=public
+          REDIS_PORT=6379
+          REDIS_PASSWORD=e2e_redis_password_secure
+          REDIS_URL=redis://:e2e_redis_password_secure@localhost:6379
+          STORAGE_API_PORT=9000
+          STORAGE_CONSOLE_PORT=9001
+          STORAGE_ACCESS_KEY=e2erustfsadmin
+          STORAGE_SECRET_KEY=e2e_rustfs_secret_secure
+          STORAGE_BUCKET_CVS=job-matching-cvs
+          STORAGE_ENDPOINT=http://localhost:9000
+          JWT_ACCESS_SECRET=e2e_jwt_access_secret_minimum_32_characters_long
+          JWT_REFRESH_SECRET=e2e_jwt_refresh_secret_minimum_32_characters_long
+          JWT_ACCESS_EXPIRES_IN=15m
+          JWT_REFRESH_EXPIRES_IN=7d
+          INTERNAL_API_KEY=e2e_internal_api_key_secure_value
+          EOF
+
+      - name: Boot All 6 Containers (PostgreSQL, Redis, RustFS, AI, Backend, Frontend)
+        run: docker compose up -d --build --wait
+
+      - name: Run Prisma Migrations & Seed Demo Data
+        run: |
+          docker compose exec -T backend npx prisma migrate deploy
+          docker compose exec -T backend node dist/prisma/seed.js
+
+      - name: Install Playwright & Run E2E Tests
+        working-directory: ./frontend
+        run: |
+          npm install --no-save @playwright/test
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Upload Playwright Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+      - name: Tear Down Stack
+        if: always()
+        run: docker compose down -v
