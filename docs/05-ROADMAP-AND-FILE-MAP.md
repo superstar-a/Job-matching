@@ -13,7 +13,7 @@ Tài liệu này có 2 nhiệm vụ:
 | **GĐ 0** | `docs/v2-architecture-foundation` | Chốt kiến trúc, ERD PostgreSQL, API/MLOps spec, quy chuẩn Git & CI/CD | Bộ tài liệu `docs/` hoàn chỉnh, nhánh `archive/v1-legacy` đã backup, bạn nắm rõ toàn bộ thiết kế | ✅ Hoàn thành |
 | **GĐ 1** | `chore/v2-foundation-and-cicd` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | ✅ Hoàn thành (PR #7) |
 | **GĐ 2** | `feat/database-auth-rbac` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ✅ Hoàn thành (PR #8) |
-| **GĐ 3** | `feat/jobs-and-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ⬜ Chưa làm |
+| **GĐ 3** | `feat/jobs-companies-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ✅ Hoàn thành |
 | **GĐ 4** | `feat/cv-minio-ai-matching` | Upload CV (PDF/DOCX) lên MinIO + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ⬜ Chưa làm |
 | **GĐ 5** | `feat/frontend-e2e-release` | Hoàn thiện UI người dùng thật (Ứng viên, Recruiter, Admin) nối 100% API thật + **Playwright E2E Test** + CD Release + Bộ câu hỏi bảo vệ | Toàn bộ luồng chính pass E2E trên trình duyệt; CD build & push production images lên GHCR; hoàn tất File Map & tài liệu bảo vệ | ⬜ Chưa làm |
 
@@ -89,4 +89,15 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `backend/src/modules/users/*` | Cập nhật `CandidateProfile` cho ứng viên + Quản trị danh sách và khóa/mở tài khoản dành riêng cho `ADMIN` (tự động thu hồi refresh token khi khóa) | Đảm bảo phân quyền RBAC và chặn Admin tự khóa chính mình. |
 | `backend/test/integration/auth-rbac.integration.spec.ts` | Integration Test chạy trên PostgreSQL 16 + Redis 7 thật: kiểm tra toàn bộ vòng đời đăng ký, trùng email 409, rotation, reuse detection, RBAC 403 và khóa tài khoản | Chứng minh hệ thống Auth & RBAC hoạt động thật với CSDL, không chỉ mock. |
 
-*(Các phần Giai đoạn 3 → 5 sẽ được bổ sung tiếp ở PR #9 → #11.)*
+### Giai đoạn 3 — Companies, Jobs, Applications & Crawler Adapter (PR #29)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `ai-service/app/services/crawler/*` | `BaseJobCrawler` (Strategy Pattern) + `HtmlJobBoardAdapter` (parse HTML không cần phụ thuộc nặng, lọc trùng theo `external_id`) + `sample_jobs.html` fixture cho CI | Tách biệt phần parse HTML thuần để test ổn định trên CI mà không phụ thuộc web ngoài. |
+| `ai-service/app/api/crawler.py` | Endpoint nội bộ `POST /internal/v1/crawler/scrape` bảo vệ bằng `X-Internal-Api-Key` | Chỉ Backend Admin mới được kích hoạt cào JD. |
+| `backend/src/modules/companies/*` | CRUD công ty cho `RECRUITER`/`ADMIN`, tự tạo `slug` chuẩn hóa không dấu tiếng Việt và kiểm tra quyền sở hữu (`ownerId`) | Mỗi nhà tuyển dụng chỉ quản lý công ty của mình. |
+| `backend/src/modules/jobs/*` | Tìm kiếm/lọc việc làm (`q`, `workMode`, `location`, `skill`, `minSalary`, phân trang), CRUD JD + đồng bộ bảng `skills`, lưu việc làm (`saved_jobs`) và `POST /api/v1/admin/crawler/run` upsert theo `(source_name, external_id)` | Chứng minh 2 nguồn JD (`MANUAL` + `SCRAPED`) dùng chung 1 bảng `jobs` và chạy crawler nhiều lần không bao giờ tạo dữ liệu rác trùng lặp. |
+| `backend/src/modules/applications/*` | Ứng viên nộp đơn (chống nộp trùng 409, chỉ được rút đơn `WITHDRAWN`), Recruiter xem danh sách ứng viên & cập nhật tiến độ (`REVIEWING → INTERVIEW → OFFER/REJECTED`) | Hoàn thiện trọn vẹn luồng tuyển dụng 2 chiều giữa Ứng viên và HR. |
+| `backend/test/integration/jobs-applications.integration.spec.ts` | Integration Test trên PostgreSQL 16 thật kiểm chứng phân quyền sở hữu HR 403, tìm kiếm JD, nộp đơn trùng 409 và chạy crawler 2 lần liên tiếp không trùng | Khẳng định toàn bộ logic nghiệp vụ và ràng buộc CSDL hoạt động đúng thực tế. |
+
+*(Các phần Giai đoạn 4 → 5 sẽ được bổ sung tiếp ở 2 PR cuối.)*

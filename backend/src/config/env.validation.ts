@@ -8,6 +8,8 @@ export interface ValidatedEnv {
   JWT_REFRESH_SECRET: string;
   JWT_ACCESS_EXPIRES_IN: string;
   JWT_REFRESH_EXPIRES_IN: string;
+  AI_SERVICE_URL: string;
+  INTERNAL_API_KEY: string;
 }
 
 const ALLOWED_ENVS = new Set(['development', 'test', 'production']);
@@ -62,5 +64,7 @@ export function validateEnv(config: Record<string, unknown>): ValidatedEnv {
     JWT_REFRESH_SECRET: jwtRefreshSecret,
     JWT_ACCESS_EXPIRES_IN: String(config.JWT_ACCESS_EXPIRES_IN ?? '15m').trim(),
     JWT_REFRESH_EXPIRES_IN: String(config.JWT_REFRESH_EXPIRES_IN ?? '7d').trim(),
+    AI_SERVICE_URL: String(config.AI_SERVICE_URL ?? 'http://localhost:8000').trim(),
+    INTERNAL_API_KEY: String(config.INTERNAL_API_KEY ?? 'dev-internal-api-key').trim(),
   };
 }
