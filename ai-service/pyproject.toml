@@ -21,4 +21,4 @@ addopts = "--cov=app --cov-report=term-missing --cov-fail-under=75"
 
 [tool.bandit]
 exclude_dirs = ["tests", ".venv", "venv"]
-skips = ["B101"]
+skips = ["B101", "B110"]

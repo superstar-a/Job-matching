@@ -15,7 +15,7 @@ Tài liệu này có 2 nhiệm vụ:
 | **GĐ 2** | `feat/database-auth-rbac` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ✅ Hoàn thành (PR #8) |
 | **GĐ 3** | `feat/jobs-companies-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ✅ Hoàn thành |
 | **GĐ 4** | `feat/cv-storage-ai-matching-colab` | Upload CV (PDF/DOCX) lên RustFS + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ✅ Hoàn thành |
-| **GĐ 5** | `feat/frontend-e2e-release` | Hoàn thiện UI người dùng thật (Ứng viên, Recruiter, Admin) nối 100% API thật + **Playwright E2E Test** + CD Release + Bộ câu hỏi bảo vệ | Toàn bộ luồng chính pass E2E trên trình duyệt; CD build & push production images lên GHCR; hoàn tất File Map & tài liệu bảo vệ | ⬜ Chưa làm |
+| **GĐ 5** | `feat/frontend-e2e-and-study-guide` | Hoàn thiện UI người dùng thật (Ứng viên, Recruiter, Admin) nối 100% API thật + **Playwright E2E Test** + CD Release + Bộ câu hỏi bảo vệ | Toàn bộ luồng chính pass E2E trên trình duyệt; CD build & push production images lên GHCR; hoàn tất File Map & tài liệu bảo vệ | ✅ Hoàn thành |
 
 ---
 
@@ -113,4 +113,16 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `ai-service/app/services/matcher_service.py` | Tính điểm phù hợp kết hợp TF-IDF Cosine + kỹ năng bắt buộc/ưu tiên + kinh nghiệm, tự động dùng model **`matcher.joblib` train từ Google Colab** nếu có & trả giải thích **Explainable AI** | Giải thích minh bạch vì sao đạt X% điểm (khớp gì, thiếu gì) thay vì "hộp đen". |
 | `ai-service/training/train_job_matcher_colab.ipynb` & `train_model.py` | Notebook Google Colab và script huấn luyện `GradientBoostingRegressor`, đo MAE/R² và xuất `matcher.joblib` + `model_metadata.json` | Chứng minh quy trình MLOps tách biệt Training (Colab) và Inference (FastAPI CPU local). |
 
-*(Phần Giai đoạn 5 sẽ được bổ sung ở PR cuối cùng.)*
+### Giai đoạn 5 — Frontend Hoàn Chỉnh, Playwright E2E & Sổ Tay Bảo Vệ (PR #31)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `frontend/src/types.ts` | Toàn bộ kiểu TypeScript dùng chung cho User, Company, Job, CV, MatchResult, Application | Đảm bảo type-safety xuyên suốt UI, khớp 1-1 với JSON từ Backend. |
+| `frontend/src/api/client.ts` | HTTP Client tự gắn JWT Bearer, tự động gọi `/auth/refresh` khi nhận 401 và chuẩn hóa lỗi `ApiError` | Người dùng không bị văng đăng nhập khi Access Token hết hạn 15 phút. |
+| `frontend/src/api/endpoints.ts` | Nhóm hàm gọi API gọn sạch (`authApi`, `usersApi`, `companiesApi`, `jobsApi`, `cvsApi`, `applicationsApi`) | Tách biệt hoàn toàn tầng gọi mạng khỏi tầng giao diện React. |
+| `frontend/src/features/auth/AuthView.tsx` | Màn hình Đăng nhập / Đăng ký (chọn Ứng viên hoặc HR) kèm nút điền nhanh tài khoản Demo | Thuận tiện khi bảo vệ đồ án và trải nghiệm thực tế. |
+| `frontend/src/features/candidate/CandidatePortal.tsx` | Cổng Ứng viên 4 tab: Tìm việc/Lưu/Ứng tuyển, Upload CV + polling trạng thái AI + Explainable Match Breakdown, Job Tracker, Hồ sơ cá nhân | Hiển thị đầy đủ luồng nghiệp vụ ứng viên nối 100% dữ liệu thật. |
+| `frontend/src/features/recruiter/RecruiterPortal.tsx` | Cổng Nhà tuyển dụng: Quản lý công ty, Đăng/xóa JD kèm kỹ năng, Duyệt & đổi trạng thái ứng viên | Khép kín luồng tuyển dụng 2 chiều với ứng viên. |
+| `frontend/src/features/admin/AdminPortal.tsx` | Cổng Quản trị viên: Khóa/mở tài khoản, Kích hoạt AI Crawler chống trùng và xem `/health/ready` | Giúp Admin vận hành và kiểm tra sức khỏe hệ thống trực quan. |
+| `frontend/e2e/full-flow.spec.ts` & `.github/workflows/e2e.yml` | Bộ kiểm thử **Playwright E2E** chạy trình duyệt Chromium thật trên toàn bộ 6 container Docker Compose | Hoàn thiện đỉnh cao nhất của Tháp Kiểm Thử (Unit → Integration → E2E). |
+| `docs/06-DEFENSE-STUDY-GUIDE.md` | Sổ tay tự học trong 3 ngày, kịch bản Demo 5 phút và 20 câu hỏi phản biện thực tế của giảng viên | Tài liệu ôn tập giúp bạn nắm vững 100% dự án trước ngày bảo vệ. |

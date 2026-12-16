@@ -1,105 +1,92 @@
-# ⚡ Job Matching - Nền Tảng Phân Tích & Gợi Ý Việc Làm Thông Minh
+# ⚡ Job-Matching v2 — Nền Tảng Phân Tích CV & Gợi Ý Việc Làm Thông Minh
 
-> **Bộ não AI & Hệ thống Microservices Monorepo** đứng sau ứng dụng gợi ý việc làm thông minh, kết hợp Xử lý ngôn ngữ tự nhiên (NLP), Khai phá dữ liệu và Mô hình Học máy (Machine Learning).
-
----
-
-## 📌 1. Tổng Quan Đề Tài
-
-Hệ thống **Job-Matching** được thiết kế để giải quyết bài toán tự động phân tích hồ sơ ứng viên (CV) và kết nối với danh sách mô tả công việc (Job Descriptions - JD) nhằm đưa ra kết quả gợi ý công việc chính xác nhất.
-
-### 🌟 Các Trụ Cột Tính Năng Chính:
-
-- 🕷️ **Thu thập dữ liệu (Data Scraping & Pipeline)**:
-  Chương trình tự động thu thập thông tin bài tuyển dụng (JD) từ các trang tuyển dụng hàng đầu (TopCV, ITviec...), chuẩn hóa và lưu trữ tập trung vào cơ sở dữ liệu **Microsoft SQL Server**.
-
-- 🧠 **Đọc hiểu văn bản (NLP + Amazon Comprehend)**:
-  Tự động bóc tách và phân loại thông tin thô từ CV và JD thành các thực thể có cấu trúc: *Tên kỹ năng (Flutter, Node.js, SQL Server...), Số năm kinh nghiệm, Mức lương*.
-
-- 🔍 **Khai phá quy luật (Data Mining & Association Rules)**:
-  Phát hiện các nhóm công việc tương đồng và các luật ẩn trong thị trường tuyển dụng *(Ví dụ: "82% công ty tuyển Flutter đều yêu cầu thêm kỹ năng SQL Server & REST API")*.
-
-- 🤖 **Đưa ra quyết định (Machine Learning Matching)**:
-  Mô hình AI dự đoán tỷ lệ trúng tuyển (% Match Score) giữa CV ứng viên và vị trí tuyển dụng, tự động đưa ra danh sách công việc phù hợp nhất.
+> **100% Local-First (Không dùng AWS) • Kiến trúc Microservices • Enterprise DevSecOps CI/CD • MLOps Google Colab → Local CPU**
 
 ---
 
-## 🛠️ 2. Kiến Trúc Công Nghệ (Tech Stack)
+## 🌟 1. Điểm Nổi Bật Của Hệ Thống
 
-| Thành phần | Công nghệ / Framework | Vai trò & Cổng hoạt động |
+- **Chạy 100% Local bằng Docker Compose (6 container)**: PostgreSQL 16, Redis 7, **RustFS** (Object Storage chuẩn S3 viết bằng Rust thay AWS S3), NestJS Backend, FastAPI AI Service và React + Nginx Frontend — tất cả base image đều **khóa cứng bằng `@sha256` digest** và chạy **non-root**.
+- **3 Cổng Nghiệp Vụ Hoàn Chỉnh**:
+  - **Ứng viên (`CANDIDATE`)**: Tìm kiếm & lọc JD, lưu việc làm, upload CV (PDF/DOCX kiểm tra **Magic Bytes**), xử lý bất đồng bộ qua **Redis Queue (BullMQ)**, xem **Explainable AI Match Score** (giải thích rõ kỹ năng khớp/thiếu & luật kết hợp gợi ý kỹ năng nên học thêm), ứng tuyển & theo dõi trạng thái (Job Tracker).
+  - **Nhà tuyển dụng (`RECRUITER`)**: Quản lý hồ sơ công ty, đăng/sửa/xóa JD kèm kỹ năng chuẩn hóa, xem & duyệt ứng viên (`REVIEWING → INTERVIEW → OFFER / REJECTED`).
+  - **Quản trị viên (`ADMIN`)**: Quản lý tài khoản (khóa/mở khóa tự thu hồi session), chạy **AI Job Crawler** đồng bộ JD chống trùng lặp (`UPSERT` theo `(source_name, external_id)`), theo dõi `/health/ready`.
+- **AI / MLOps Chuẩn Doanh Nghiệp**: Huấn luyện mô hình trên **Google Colab** ([train_job_matcher_colab.ipynb](./ai-service/training/train_job_matcher_colab.ipynb)) → xuất `matcher.joblib` + `model_metadata.json` thả vào `ai-service/models/` để FastAPI suy luận nhẹ trên CPU local.
+- **CI/CD & Kiểm Thử Chuẩn Doanh Nghiệp**: Đủ **Unit Test** (Coverage Gate ≥ 75%), **Integration Test** (kết nối PostgreSQL 16 + Redis 7 thật trên GitHub Actions), **Playwright E2E Test**, **DevSecOps** (Gitleaks, `npm audit`, `pip-audit`, Bandit SAST, Trivy Container Scan), Dependabot và CD đẩy Production Docker Images lên GHCR.
+
+---
+
+## 🚀 2. Khởi Chạy Nhanh Trong 3 Lệnh (Local 100%)
+
+### Yêu cầu
+- **Docker Desktop** đang chạy (`docker --version`)
+- **Git**
+
+### Bước 1: Tạo file môi trường `.env`
+```powershell
+Copy-Item .env.example .env
+```
+*(Mở `.env` và điền mật khẩu/secret riêng của máy bạn thay cho các dòng `<replace_with_...>`.)*
+
+### Bước 2: Khởi chạy toàn bộ 6 container
+```powershell
+docker compose up -d --build --wait
+```
+
+### Bước 3: Chạy Migration & Seed dữ liệu mẫu
+```powershell
+docker compose exec backend npx prisma migrate deploy
+docker compose exec backend node dist/prisma/seed.js
+```
+
+### Truy cập hệ thống
+| Dịch vụ | Địa chỉ | Ghi chú |
 |---|---|---|
-| 🖥️ **Frontend Web** | Next.js / Node.js | Giao diện người dùng chính (Cổng `3000`) |
-| ⚡ **Backend Gateway** | NestJS / Node.js | API Gateway & Business Logic (Cổng `4000`) |
-| 🤖 **AI & NLP Pipeline** | FastAPI / Python | Scraping, NLP Extraction & ML Model (Cổng `8000`) |
-| 🗄️ **Database** | MS SQL Server 2022 | Cơ sở dữ liệu quan hệ lưu trữ (Cổng `1434`) |
-| 🐳 **Orchestration** | Docker & Docker Compose | Đóng gói & Quản lý Container toàn hệ thống |
+| 🖥️ **Web App (Frontend)** | http://localhost:3000 | Giao diện chính (Ứng viên / HR / Admin) |
+| ⚡ **Backend Swagger API** | http://localhost:4000/api/docs | Tài liệu OpenAPI tương tác |
+| 🤖 **AI Service Swagger** | http://localhost:8000/docs | FastAPI NLP, Matching & Crawler |
+| 📦 **RustFS S3 Console** | http://localhost:9001 | Quản lý file CV đã upload (đăng nhập bằng `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY`) |
+| 🗄️ **PostgreSQL 16** | `localhost:5432` | Kết nối bằng **DBeaver** (DB: `job_matching`) |
+
+### Tài khoản Demo (sau khi chạy Seed — mật khẩu chung: `Password123!`)
+- **Ứng viên**: `candidate@student.local`
+- **Nhà tuyển dụng (HR)**: `hr@techviet.local`
+- **Quản trị viên (Admin)**: `admin@jobmatching.local`
 
 ---
 
-## 📂 3. Cấu Trúc Thư Mục Dự Án (Monorepo)
+## 🧪 3. Chạy Kiểm Thử Cục Bộ (Giống Hệt GitHub CI)
 
-```text
-job-matching/
-├── frontend/                  # Next.js Web App (Port 3000)
-│   ├── Dockerfile.dev
-│   ├── server.js              # Server UI & Interactive Pages
-│   └── package.json
-├── backend/                   # NestJS API Gateway & Logic (Port 4000)
-│   ├── Dockerfile.dev
-│   ├── server.js              # REST APIs (Jobs, Match, Stats)
-│   └── package.json
-├── ai-service/                # FastAPI AI Microservice (Port 8000)
-│   ├── Dockerfile
-│   ├── main.py                # NLP Entity Extraction & ML Predictor
-│   └── requirements.txt
-├── docker-compose.yml         # Container Orchestration cho Local Dev
-├── .env.example               # Mẫu cấu hình biến môi trường
-├── .env                       # File cấu hình môi trường thực tế
-└── run-instruction.md         # Hướng dẫn khởi chạy chi tiết cho Team
+```powershell
+# 1. Backend Unit Test + Coverage
+cd backend; npm run lint; npm run typecheck; npm run test
+
+# 2. Backend Integration Test (PostgreSQL 16 + Redis 7 trên RAM, cổng riêng 5433/6380)
+cd ..; docker compose -f docker-compose.test.yml up -d --wait
+cd backend
+$env:DATABASE_URL="postgresql://test_user:test_password@localhost:5433/job_matching_test?schema=public"
+$env:REDIS_URL="redis://localhost:6380"
+npx prisma migrate deploy; npm run test:integration
+cd ..; docker compose -f docker-compose.test.yml down -v
+
+# 3. AI Service Lint + Typecheck + SAST + Pytest
+cd ai-service
+.\.venv\Scripts\ruff.exe check .; .\.venv\Scripts\mypy.exe app
+.\.venv\Scripts\bandit.exe -r app -c pyproject.toml
+.\.venv\Scripts\pytest.exe tests/unit tests/integration
+
+# 4. Frontend Lint + Typecheck + Vitest + Build
+cd frontend; npm run lint; npm run typecheck; npm run test; npm run build
 ```
 
 ---
 
-## 🚀 4. Khởi Chạy Nhanh (Quick Start)
+## 📚 4. Bộ Tài Liệu Tự Học & Bảo Vệ Đồ Án (`docs/`)
 
-Tài liệu hướng dẫn chi tiết từng bước dành cho các thành viên team có tại **[run-instruction.md](file:///d:/PROJECT/Job-matching/run-instruction.md)**.
-
-### các bước thực hiện nhanh:
-
-1. **Tạo file môi trường `.env`**:
-   ```bash
-   cp .env.example .env
-   ```
-
-2. **Khởi chạy toàn bộ hệ thống bằng Docker Compose**:
-   ```bash
-   docker compose up -d --build
-   ```
-
-3. **Truy cập các dịch vụ**:
-   - 🖥️ **Web App (Frontend)**: [http://localhost:3000](http://localhost:3000)
-   - ⚡ **API Gateway (Backend)**: [http://localhost:4000/api/jobs](http://localhost:4000/api/jobs)
-   - 🤖 **AI & NLP Service (Swagger)**: [http://localhost:8000/docs](http://localhost:8000/docs)
-   - 🗄️ **MS SQL Server**: Kết nối SSMS qua `localhost,1434` (User: `sa` / Pass: `YourPassword123!`)
-
----
-
-## 🔄 5. CI/CD Pipeline (GitHub Actions)
-
-Dự án đã được tích hợp luồng tự động hóa CI/CD thông qua **GitHub Actions**:
-
-- 🧪 **CI Workflow (`.github/workflows/ci.yml`)**:
-  - Tự động kiểm tra Typecheck & Build cho **Frontend (Vite + React)**.
-  - Tự động Lint, Jest Unit Test, Prisma Client Generation & Build cho **Backend (NestJS)**.
-  - Kiểm tra cú pháp Python & Dependencies cho **AI Service (FastAPI)**.
-  - Build thử nghiệm các Docker Images để đảm bảo tính sẵn sàng của Container.
-
-- 🚀 **CD Workflow (`.github/workflows/cd.yml`)**:
-  - Tự động đống gói và đẩy (Push) Docker Images lên **GitHub Container Registry (GHCR)** khi code được merge vào nhánh `main`.
-  - Tự động kết nối SSH triển khai lại hệ thống trên VPS Server.
-
----
-
-## 📝 6. Đóng Góp & Giấy Phép (License)
-
-Dự án thuộc đề tài nghiên cứu và phát triển **Hệ thống Phân tích & Gợi ý Việc làm Thông minh**. Tất cả mã nguồn được đóng gói chuẩn Monorepo Microservices.
+Toàn bộ kiến trúc, thiết kế bảng, quy trình CI/CD và sổ tay giải thích **từng file trong dự án** nằm tại [docs/README.md](./docs/README.md):
+- [01-ARCHITECTURE.md](./docs/01-ARCHITECTURE.md) — Kiến trúc tổng thể & cây thư mục
+- [02-DATABASE-ERD.md](./docs/02-DATABASE-ERD.md) — Thiết kế 13 bảng PostgreSQL & hướng dẫn DBeaver/Migration
+- [03-API-AND-AI-SPEC.md](./docs/03-API-AND-AI-SPEC.md) — Chuẩn API `/api/v1`, bảo mật & MLOps Google Colab
+- [04-WORKFLOW-AND-CICD.md](./docs/04-WORKFLOW-AND-CICD.md) — Quy trình Git PR, Testing Pyramid & DevSecOps CI/CD
+- [05-ROADMAP-AND-FILE-MAP.md](./docs/05-ROADMAP-AND-FILE-MAP.md) — **Bản đồ giải thích từng file trong dự án**
+- [06-DEFENSE-STUDY-GUIDE.md](./docs/06-DEFENSE-STUDY-GUIDE.md) — **Sổ tay tự học 3 ngày, kịch bản Demo 5 phút & 20 câu hỏi phản biện mẫu**
