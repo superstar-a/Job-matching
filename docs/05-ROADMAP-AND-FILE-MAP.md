@@ -14,7 +14,7 @@ Tài liệu này có 2 nhiệm vụ:
 | **GĐ 1** | `chore/v2-foundation-and-cicd` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | ✅ Hoàn thành (PR #7) |
 | **GĐ 2** | `feat/database-auth-rbac` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ✅ Hoàn thành (PR #8) |
 | **GĐ 3** | `feat/jobs-companies-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ✅ Hoàn thành |
-| **GĐ 4** | `feat/cv-minio-ai-matching` | Upload CV (PDF/DOCX) lên MinIO + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ⬜ Chưa làm |
+| **GĐ 4** | `feat/cv-storage-ai-matching-colab` | Upload CV (PDF/DOCX) lên RustFS + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ✅ Hoàn thành |
 | **GĐ 5** | `feat/frontend-e2e-release` | Hoàn thiện UI người dùng thật (Ứng viên, Recruiter, Admin) nối 100% API thật + **Playwright E2E Test** + CD Release + Bộ câu hỏi bảo vệ | Toàn bộ luồng chính pass E2E trên trình duyệt; CD build & push production images lên GHCR; hoàn tất File Map & tài liệu bảo vệ | ⬜ Chưa làm |
 
 ---
@@ -100,4 +100,17 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `backend/src/modules/applications/*` | Ứng viên nộp đơn (chống nộp trùng 409, chỉ được rút đơn `WITHDRAWN`), Recruiter xem danh sách ứng viên & cập nhật tiến độ (`REVIEWING → INTERVIEW → OFFER/REJECTED`) | Hoàn thiện trọn vẹn luồng tuyển dụng 2 chiều giữa Ứng viên và HR. |
 | `backend/test/integration/jobs-applications.integration.spec.ts` | Integration Test trên PostgreSQL 16 thật kiểm chứng phân quyền sở hữu HR 403, tìm kiếm JD, nộp đơn trùng 409 và chạy crawler 2 lần liên tiếp không trùng | Khẳng định toàn bộ logic nghiệp vụ và ràng buộc CSDL hoạt động đúng thực tế. |
 
-*(Các phần Giai đoạn 4 → 5 sẽ được bổ sung tiếp ở 2 PR cuối.)*
+### Giai đoạn 4 — Upload CV (RustFS), BullMQ Queue, AI NLP/Matching & Google Colab Kit (PR #30)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `backend/src/storage/storage.service.ts` | Client S3-compatible kết nối **RustFS** (`forcePathStyle: true`), tự tạo bucket `job-matching-cvs`, upload/download/delete file bằng UUID key | Dùng chuẩn giao thức S3 chạy 100% local, sau này lên AWS S3/R2 chỉ đổi biến môi trường. |
+| `backend/src/modules/cvs/file-validation.util.ts` | Kiểm tra **Magic Bytes thật** (`%PDF-`, `PK\x03\x04`) và giới hạn ≤ 5MB trước khi lưu | Chặn giả mạo đuôi file (ví dụ đổi `.html`/`.exe` thành `.pdf`) và chống Path Traversal. |
+| `backend/src/modules/cvs/cv-queue.service.ts` | Quản lý hàng đợi bất đồng bộ **BullMQ + Redis** (`cv-analysis`) với retry exponential backoff & graceful shutdown | Upload CV trả ngay `202 Accepted` không làm treo trình duyệt khi AI xử lý nặng. |
+| `backend/src/modules/cvs/cvs.service.ts` | Điều phối lưu CV → đẩy queue → worker tải từ RustFS → gọi AI Service → lưu `cv_skills` & `match_results` kèm kiểm tra ownership 403 | Đảm bảo ứng viên A tuyệt đối không xem/xóa được CV chứa thông tin cá nhân của ứng viên B. |
+| `ai-service/app/services/parser_service.py` | Đọc văn bản thuần từ file PDF (`pypdf`) và DOCX (`python-docx`) | Chuyển tài liệu nhị phân thành văn bản sạch cho tầng NLP. |
+| `ai-service/app/services/nlp_service.py` | Bóc tách 34 kỹ năng IT song ngữ Anh–Việt (kèm từ đồng nghĩa), trích xuất số năm kinh nghiệm & **luật kết hợp gợi ý kỹ năng nên học thêm** | Thực thi trụ cột NLP & Khai phá quy luật (Association Rules) hoàn toàn local. |
+| `ai-service/app/services/matcher_service.py` | Tính điểm phù hợp kết hợp TF-IDF Cosine + kỹ năng bắt buộc/ưu tiên + kinh nghiệm, tự động dùng model **`matcher.joblib` train từ Google Colab** nếu có & trả giải thích **Explainable AI** | Giải thích minh bạch vì sao đạt X% điểm (khớp gì, thiếu gì) thay vì "hộp đen". |
+| `ai-service/training/train_job_matcher_colab.ipynb` & `train_model.py` | Notebook Google Colab và script huấn luyện `GradientBoostingRegressor`, đo MAE/R² và xuất `matcher.joblib` + `model_metadata.json` | Chứng minh quy trình MLOps tách biệt Training (Colab) và Inference (FastAPI CPU local). |
+
+*(Phần Giai đoạn 5 sẽ được bổ sung ở PR cuối cùng.)*

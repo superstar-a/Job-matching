@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.crawler import router as crawler_router
+from app.api.cv_match import router as cv_match_router
 from app.api.health import router as health_router
 from app.core.config import get_settings
 from app.core.model_loader import ModelRegistry
@@ -45,6 +46,7 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router)
     application.include_router(crawler_router)
+    application.include_router(cv_match_router)
     return application
 
 
