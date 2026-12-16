@@ -1,0 +1,62 @@
+# 🗺️ 05 — Lộ Trình 6 Giai Đoạn & Bản Đồ Giải Thích Từng File (File Map)
+
+Tài liệu này có 2 nhiệm vụ:
+1. Theo dõi **lộ trình xây dựng từng giai đoạn** (mỗi giai đoạn đều có tiêu chí hoàn thành — *Definition of Done*).
+2. Là **sổ tay "Bản đồ file"** được cập nhật liên tục sau mỗi giai đoạn để bạn tra cứu ngay bất kỳ file nào khi giảng viên đặt câu hỏi.
+
+---
+
+## 1. Lộ Trình Thực Hiện 6 Giai Đoạn
+
+| Giai đoạn | Nhánh đề xuất | Mục tiêu cốt lõi | Tiêu chí hoàn thành (Definition of Done) | Trạng thái |
+|---|---|---|---|---|
+| **GĐ 0** | `docs/v2-architecture-foundation` | Chốt kiến trúc, ERD PostgreSQL, API/MLOps spec, quy chuẩn Git & CI/CD | Bộ tài liệu `docs/` hoàn chỉnh, nhánh `archive/v1-legacy` đã backup, bạn nắm rõ toàn bộ thiết kế | ✅ Hoàn thành |
+| **GĐ 1** | `chore/v2-foundation-ci` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | 🔄 Đang làm (xong 1A) |
+| **GĐ 2** | `feat/auth-and-database` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ⬜ Chưa làm |
+| **GĐ 3** | `feat/jobs-and-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ⬜ Chưa làm |
+| **GĐ 4** | `feat/cv-minio-ai-matching` | Upload CV (PDF/DOCX) lên MinIO + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ⬜ Chưa làm |
+| **GĐ 5** | `feat/frontend-e2e-release` | Hoàn thiện UI người dùng thật (Ứng viên, Recruiter, Admin) nối 100% API thật + **Playwright E2E Test** + CD Release + Bộ câu hỏi bảo vệ | Toàn bộ luồng chính pass E2E trên trình duyệt; CD build & push production images lên GHCR; hoàn tất File Map & tài liệu bảo vệ | ⬜ Chưa làm |
+
+---
+
+## 2. Hướng Phát Triển Tương Lai (Để Dùng Cho Người Dùng Thật)
+
+Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho phép bạn nâng cấp lên sản phẩm thật mà **không cần đập đi xây lại**:
+
+1. **Tìm kiếm ngữ nghĩa nâng cao (`pgvector`)**: Bật extension `pgvector` ngay trên PostgreSQL để tìm việc theo ý nghĩa (VD: CV ghi *"xây dựng API bằng Express"* vẫn tìm ra JD *"Backend Node.js"* dù khác từ khóa).
+2. **Triển khai Cloud với chi phí gần như 0đ → thấp**:
+   - Đổi MinIO sang Cloudflare R2 / AWS S3 chỉ bằng 3 biến môi trường.
+   - Đổi PostgreSQL local sang Supabase / Neon / VPS PostgreSQL.
+   - Docker Production Image đã có sẵn trên GHCR, triển khai được lên bất kỳ VPS Linux nào.
+3. **Tính năng sản phẩm thực tế**:
+   - Thông báo realtime (WebSocket / Email SMTP khi có JD mới khớp > 80% hoặc khi Recruiter chuyển trạng thái phỏng vấn).
+   - Gợi ý lộ trình học kỹ năng còn thiếu (Skill Gap Roadmap từ luật kết hợp Data Mining).
+   - *(Mở rộng kỹ thuật)* Viết 1 CLI/Worker bằng **Rust** để tăng tốc crawler tốc độ cao nếu muốn nâng cấp hiệu năng & ghi điểm CV.
+
+---
+
+## 3. Bản Đồ Giải Thích Từng File (Living File Map)
+
+> Mỗi khi tạo hoặc sửa file ở các giai đoạn tiếp theo, ta sẽ cập nhật ngay bảng này để bạn không bao giờ bị "mù file".
+
+### Giai đoạn 0 — Tài liệu nền tảng (`docs/`)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `docs/README.md` | Mục lục tổng & 4 nguyên tắc bất di bất dịch của dự án | Đây là điểm vào tài liệu, quy định cách nhóm phát triển và chuẩn chất lượng của toàn repo. |
+| `docs/01-ARCHITECTURE.md` | Sơ đồ kiến trúc 6 container local, luồng chạy CV→AI, lý do chọn công nghệ & cây thư mục v2 | Giải thích tại sao tách Frontend/Backend/AI, tại sao thay AWS S3 bằng MinIO và SQL Server bằng PostgreSQL. |
+| `docs/02-DATABASE-ERD.md` | Thiết kế 13 bảng PostgreSQL, khóa chính/ngoại, index, chống trùng crawler & cách chạy Prisma Migration | Chứng minh thiết kế CSDL chuẩn hóa, chống trùng lặp dữ liệu cào và tối ưu truy vấn bằng index & Full-Text Search. |
+| `docs/03-API-AND-AI-SPEC.md` | Hợp đồng REST API `/api/v1`, bảo mật upload/ownership, Crawler Adapter & quy trình MLOps Google Colab | Giải thích cách tách biệt huấn luyện model trên Colab và chạy inference siêu nhẹ trên CPU local, kèm Explainable AI. |
+| `docs/04-WORKFLOW-AND-CICD.md` | Quy trình Git PR, Conventional Commits, tháp test (Unit/Integration/E2E) & sơ đồ CI/CD DevSecOps | Chứng minh dự án áp dụng chuẩn doanh nghiệp: tự động kiểm tra code, test với DB thật, quét bảo mật và build Docker. |
+| `docs/05-ROADMAP-AND-FILE-MAP.md` | Lộ trình 6 giai đoạn, định hướng sản phẩm thật & danh mục giải thích từng file | Dùng để quản lý tiến độ và đối chiếu nhanh nhiệm vụ của từng file trong mã nguồn. |
+
+### Giai đoạn 1A — Hạ tầng Local với Docker Image Digest cố định
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `.env.example` | File mẫu khai báo toàn bộ biến môi trường local (không chứa mật khẩu production), commit lên Git để mọi thành viên copy thành `.env` | Giúp tách cấu hình khỏi mã nguồn theo chuẩn 12-Factor App, không lộ secrets lên Git. |
+| `.env` *(gitignored)* | Biến môi trường chạy thật trên máy local | Đã được liệt kê trong `.gitignore` nên không bao giờ bị đẩy lên GitHub. |
+| `docker-compose.yml` | Khởi chạy 3 container hạ tầng (**PostgreSQL 16.16**, **Redis 7.4.12**, **RustFS**) khóa cứng bằng `@sha256` digest, có `healthcheck`, `volumes`, `networks` và `no-new-privileges:true` | Khóa digest `@sha256` đảm bảo mọi máy và CI dùng chính xác cùng 1 bản image đến từng byte; `healthcheck` giúp các service phụ thuộc khởi động đúng thứ tự. |
+| `docker-compose.test.yml` | Hạ tầng PostgreSQL (`:5433`) & Redis (`:6380`) lưu hoàn toàn trên RAM (`tmpfs`) phục vụ chạy Integration Test | Tách biệt hoàn toàn với DB dev để chạy test siêu nhanh và không bao giờ làm hỏng dữ liệu đang code. |
+
+*(Các phần Bước 1B → Giai đoạn 5 sẽ được bổ sung ngay khi chúng ta dựng từng phần.)*

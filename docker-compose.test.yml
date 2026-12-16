@@ -1,0 +1,36 @@
+# ==============================================================================
+# Job-Matching v2 — Isolated Infrastructure for Local Integration Tests
+# Chạy cổng riêng (5433, 6380) & lưu trên RAM (tmpfs) để test siêu nhanh,
+# KHÔNG BAO GIỜ chạm vào dữ liệu dev trong docker-compose.yml!
+# Cách chạy: docker compose -f docker-compose.test.yml up -d
+# Cách dọn:  docker compose -f docker-compose.test.yml down -v
+# ==============================================================================
+
+services:
+  postgres-test:
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+    container_name: job-postgres-test
+    environment:
+      POSTGRES_USER: test_user
+      POSTGRES_PASSWORD: test_password
+      POSTGRES_DB: job_matching_test
+    ports:
+      - "5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test_user -d job_matching_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  redis-test:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    container_name: job-redis-test
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
