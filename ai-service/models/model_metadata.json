@@ -1,0 +1,6 @@
+{
+  "model_name": "job-matcher",
+  "model_version": "baseline-v2.0.0",
+  "framework": "explainable-baseline",
+  "description": "Default lightweight baseline metadata. Replace with Colab-trained matcher.joblib + metadata after training."
+}

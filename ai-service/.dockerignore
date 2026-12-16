@@ -1,5 +1,10 @@
 __pycache__
 *.pyc
-.git
-.gitignore
 .venv
+venv
+.pytest_cache
+.mypy_cache
+.ruff_cache
+tests
+training
+.env

@@ -1,16 +1,46 @@
+# Environment files (NEVER commit real secrets)
 .env
-node_modules/
-__pycache__/
-*.pyc
-.next/
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+ai-service/.env
 
-# Frontend (Vite / React)
+# Node / TypeScript
+node_modules/
 dist/
+build/
+coverage/
 .vite/
 *.log
-instructions/
-sql/
-/generated/prisma
+npm-debug.log*
+
+# Python / AI Service
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+coverage.xml
+
+# AI Model Weights (lưu local/RustFS, không commit file nặng lên Git)
+ai-service/models/*.joblib
+ai-service/models/*.onnx
+ai-service/models/*.pkl
+ai-service/models/*.pt
+ai-service/models/*.bin
+
+# E2E / Playwright
+playwright-report/
+test-results/
+
+# IDE / OS / Agents
+.DS_Store
+Thumbs.db
 .agents/
 .windsurf/
 .claude/
