@@ -27,7 +27,7 @@ test.describe('Job-Matching v2 Full-Stack E2E', () => {
       buffer: pdfPayload,
     });
 
-    await expect(page.getByText('e2e_resume.pdf')).toBeVisible();
+    await expect(page.getByText('e2e_resume.pdf', { exact: true })).toBeVisible();
     await expect(page.getByText('COMPLETED')).toBeVisible({ timeout: 25_000 });
     await expect(page.getByText(/Việc làm AI gợi ý/i)).toBeVisible();
 
