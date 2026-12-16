@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Bot, ShieldAlert, Users } from 'lucide-react';
+import { Activity, Bot, Clock, ShieldAlert, Users } from 'lucide-react';
 import { jobsApi, usersApi } from '../../api/endpoints';
 import { fetchBackendHealth, type SystemHealth } from '../../api/healthApi';
 import type { AuthUser } from '../../types';
 
+interface CrawlerScheduleInfo {
+  enabled: boolean;
+  cron: string;
+  defaultSource: string;
+  availableSources: string[];
+  lastSyncAt: string | null;
+}
+
 export default function AdminPortal() {
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [health, setHealth] = useState<SystemHealth | null>(null);
+  const [schedule, setSchedule] = useState<CrawlerScheduleInfo | null>(null);
+  const [selectedSource, setSelectedSource] = useState('vn-jobboard');
   const [crawlResult, setCrawlResult] = useState<string | null>(null);
   const [runningCrawler, setRunningCrawler] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,19 +30,30 @@ export default function AdminPortal() {
     }
   }, []);
 
+  const loadSchedule = useCallback(async () => {
+    try {
+      const info = await jobsApi.getCrawlerSchedule();
+      setSchedule(info);
+    } catch {
+      setSchedule(null);
+    }
+  }, []);
+
   useEffect(() => {
     void loadUsers();
+    void loadSchedule();
     void fetchBackendHealth().then(setHealth).catch(() => setHealth(null));
-  }, [loadUsers]);
+  }, [loadUsers, loadSchedule]);
 
   const handleCrawler = async () => {
     setError(null);
     setRunningCrawler(true);
     try {
-      const res = await jobsApi.runAdminCrawler();
+      const res = await jobsApi.runAdminCrawler(selectedSource);
       setCrawlResult(
         `Nguồn ${res.sourceName}: cào ${res.totalScraped} JD — tạo mới ${res.createdCount}, cập nhật chống trùng ${res.updatedCount}.`,
       );
+      await loadSchedule();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Chạy AI Crawler thất bại.');
     } finally {
@@ -51,20 +72,51 @@ export default function AdminPortal() {
       <div className="grid md:grid-cols-2 gap-4">
         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
           <h2 className="font-bold text-slate-900 flex items-center gap-2">
-            <Bot className="w-4 h-4 text-indigo-600" /> AI Job Crawler (Upsert chống trùng)
+            <Bot className="w-4 h-4 text-indigo-600" /> AI Job Crawler (Tự động + Upsert chống trùng)
           </h2>
           <p className="text-xs text-slate-500">
-            Gọi AI Service cào dữ liệu JD và tự động upsert theo (source_name, external_id). Chạy
-            lại nhiều lần không tạo bản ghi trùng lặp.
+            Hỗ trợ chạy tự động theo lịch BullMQ Cron và chạy thủ công theo nguồn (Public API Remotive/Arbeitnow hoặc mẫu nội bộ).
           </p>
-          <button
-            type="button"
-            disabled={runningCrawler}
-            onClick={() => void handleCrawler()}
-            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
-          >
-            {runningCrawler ? 'Đang chạy Crawler...' : 'Chạy Crawler đồng bộ JD ngay'}
-          </button>
+
+          {schedule && (
+            <div className="text-xs bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1 text-slate-700">
+              <p className="font-semibold flex items-center gap-1.5 text-slate-900">
+                <Clock className="w-3.5 h-3.5 text-indigo-600" />
+                Lịch tự động (BullMQ Cron):{' '}
+                <span className="font-mono text-indigo-700">{schedule.cron}</span>{' '}
+                ({schedule.enabled ? 'Đang bật' : 'Đang tắt'})
+              </p>
+              <p>
+                Nguồn mặc định: <span className="font-semibold">{schedule.defaultSource}</span> • Lần đồng bộ gần nhất:{' '}
+                <span className="font-semibold">
+                  {schedule.lastSyncAt ? new Date(schedule.lastSyncAt).toLocaleString('vi-VN') : 'Chưa chạy'}
+                </span>
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Nguồn cào JD"
+              value={selectedSource}
+              onChange={(e) => setSelectedSource(e.target.value)}
+              className="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
+            >
+              <option value="vn-jobboard">vn-jobboard (Mẫu nội bộ)</option>
+              <option value="remotive">Remotive Public API (JD IT thật)</option>
+              <option value="arbeitnow">Arbeitnow Public API (JD IT thật)</option>
+            </select>
+
+            <button
+              type="button"
+              disabled={runningCrawler}
+              onClick={() => void handleCrawler()}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold"
+            >
+              {runningCrawler ? 'Đang chạy Crawler...' : 'Chạy Crawler đồng bộ JD ngay'}
+            </button>
+          </div>
+
           {crawlResult && (
             <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
               {crawlResult}

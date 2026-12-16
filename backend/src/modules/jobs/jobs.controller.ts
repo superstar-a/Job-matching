@@ -17,6 +17,7 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import type { AuthenticatedUser } from '../auth/types/auth.types';
+import { CrawlerSchedulerService } from './crawler-scheduler.service';
 import { CreateJobDto, RunCrawlerDto, UpdateJobDto } from './dto/job.dto';
 import { JobsService } from './jobs.service';
 
@@ -124,7 +125,16 @@ export class JobsController {
 @Roles(Role.ADMIN)
 @Controller('admin/crawler')
 export class AdminCrawlerController {
-  constructor(private readonly jobsService: JobsService) {}
+  constructor(
+    private readonly jobsService: JobsService,
+    private readonly crawlerScheduler: CrawlerSchedulerService,
+  ) {}
+
+  @Get('schedule')
+  @ApiOperation({ summary: '[ADMIN] Xem cấu hình lịch cào JD tự động (BullMQ Cron) và lần chạy gần nhất' })
+  getSchedule() {
+    return this.crawlerScheduler.getScheduleStatus();
+  }
 
   @Post('run')
   @ApiOperation({ summary: '[ADMIN] Chạy Crawler cào JD và đồng bộ chống trùng lặp (upsert)' })

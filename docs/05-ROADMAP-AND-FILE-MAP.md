@@ -126,3 +126,10 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `frontend/src/features/admin/AdminPortal.tsx` | Cổng Quản trị viên: Khóa/mở tài khoản, Kích hoạt AI Crawler chống trùng và xem `/health/ready` | Giúp Admin vận hành và kiểm tra sức khỏe hệ thống trực quan. |
 | `frontend/e2e/full-flow.spec.ts` & `.github/workflows/e2e.yml` | Bộ kiểm thử **Playwright E2E** chạy trình duyệt Chromium thật trên toàn bộ 6 container Docker Compose | Hoàn thiện đỉnh cao nhất của Tháp Kiểm Thử (Unit → Integration → E2E). |
 | `docs/06-DEFENSE-STUDY-GUIDE.md` | Sổ tay tự học trong 3 ngày, kịch bản Demo 5 phút và 20 câu hỏi phản biện thực tế của giảng viên | Tài liệu ôn tập giúp bạn nắm vững 100% dự án trước ngày bảo vệ. |
+
+### Mở rộng — Auto-Scheduled Real Job Crawler (`feat/auto-scheduled-crawler`)
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `ai-service/app/services/crawler/public_api_adapter.py` | Adapter cào JD thật hợp pháp từ Public API (**Remotive** & **Arbeitnow**), tự lọc HTML và bóc kỹ năng IT bằng `nlp_service.py` (có fallback an toàn nếu mất mạng) | Cho thấy kiến trúc Strategy Pattern cực dễ mở rộng nguồn JD thật mà không phải sửa code Backend. |
+| `backend/src/modules/jobs/crawler-scheduler.service.ts` | Đăng ký **BullMQ Repeatable Cron Job** trên Redis (`CRAWLER_CRON=0 */6 * * *`) tự động kéo & upsert JD mới nhất mỗi 6 tiếng, kèm `GET /api/v1/admin/crawler/schedule` | Đảm bảo hệ thống luôn có việc làm mới nhất tự động 24/7 và an toàn khi scale nhiều container Backend. |

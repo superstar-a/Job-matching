@@ -14,6 +14,9 @@ export interface ValidatedEnv {
   STORAGE_ACCESS_KEY: string;
   STORAGE_SECRET_KEY: string;
   STORAGE_BUCKET_CVS: string;
+  CRAWLER_AUTO_ENABLED: boolean;
+  CRAWLER_CRON: string;
+  CRAWLER_SOURCE: string;
 }
 
 const ALLOWED_ENVS = new Set(['development', 'test', 'production']);
@@ -74,5 +77,8 @@ export function validateEnv(config: Record<string, unknown>): ValidatedEnv {
     STORAGE_ACCESS_KEY: String(config.STORAGE_ACCESS_KEY ?? 'rustfsadmin').trim(),
     STORAGE_SECRET_KEY: String(config.STORAGE_SECRET_KEY ?? 'rustfs_local_secret').trim(),
     STORAGE_BUCKET_CVS: String(config.STORAGE_BUCKET_CVS ?? 'job-matching-cvs').trim(),
+    CRAWLER_AUTO_ENABLED: String(config.CRAWLER_AUTO_ENABLED ?? 'true').toLowerCase() === 'true',
+    CRAWLER_CRON: String(config.CRAWLER_CRON ?? '0 */6 * * *').trim(),
+    CRAWLER_SOURCE: String(config.CRAWLER_SOURCE ?? 'remotive').trim(),
   };
 }

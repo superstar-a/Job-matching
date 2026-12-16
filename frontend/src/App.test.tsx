@@ -33,6 +33,13 @@ describe('App session & portal routing', () => {
       service: 'job-matching-backend',
       checks: { database: 'up', redis: 'up' },
     });
+    vi.spyOn(jobsApi, 'getCrawlerSchedule').mockResolvedValue({
+      enabled: true,
+      cron: '0 */6 * * *',
+      defaultSource: 'remotive',
+      availableSources: ['vn-jobboard', 'remotive', 'arbeitnow'],
+      lastSyncAt: null,
+    });
     vi.spyOn(jobsApi, 'runAdminCrawler').mockResolvedValue({
       sourceName: 'vn-jobboard',
       totalScraped: 3,

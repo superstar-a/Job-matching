@@ -239,7 +239,7 @@ export class JobsService {
     return rows.map((r) => ({ savedAt: r.createdAt, job: r.job }));
   }
 
-  async runCrawlerSync(adminId: string, dto: RunCrawlerDto) {
+  async runCrawlerSync(adminId: string | null, dto: RunCrawlerDto) {
     const sourceName = dto.sourceName ?? 'vn-jobboard';
     let scrapedJobs: ScrapedJobInputDto[];
 

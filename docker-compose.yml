@@ -102,6 +102,9 @@ services:
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-rustfsadmin}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
       STORAGE_BUCKET_CVS: ${STORAGE_BUCKET_CVS:-job-matching-cvs}
+      CRAWLER_AUTO_ENABLED: ${CRAWLER_AUTO_ENABLED:-true}
+      CRAWLER_CRON: ${CRAWLER_CRON:-0 */6 * * *}
+      CRAWLER_SOURCE: ${CRAWLER_SOURCE:-remotive}
     ports:
       - "${AI_SERVICE_PORT:-8000}:8000"
     volumes:
@@ -143,6 +146,9 @@ services:
       STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-rustfsadmin}
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
       STORAGE_BUCKET_CVS: ${STORAGE_BUCKET_CVS:-job-matching-cvs}
+      CRAWLER_AUTO_ENABLED: ${CRAWLER_AUTO_ENABLED:-true}
+      CRAWLER_CRON: ${CRAWLER_CRON:-0 */6 * * *}
+      CRAWLER_SOURCE: ${CRAWLER_SOURCE:-remotive}
     ports:
       - "${BACKEND_PORT:-4000}:4000"
     networks:
