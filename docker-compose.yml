@@ -1,90 +1,96 @@
+# ==============================================================================
+# Job-Matching v2 — Local Infrastructure & Services (100% Local, Pinned Digests)
+# Bước 1A: Hạ tầng lõi (PostgreSQL 16 + Redis 7 + RustFS S3-Compatible Storage)
+# Các service ứng dụng (backend, ai-service, frontend) sẽ được gắn tiếp ở Bước 1B.
+# ==============================================================================
+
 services:
-  # 1. Cơ sở dữ liệu SQL Server Local
-  db:
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    container_name: job-sqlserver-db
-    restart: always
+  # 1. PostgreSQL 16.16 (Alpine) — Cơ sở dữ liệu quan hệ chính
+  postgres:
+    image: postgres:16-alpine@sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585
+    container_name: job-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
-      ACCEPT_EULA: "Y"
-      SA_PASSWORD: 123 # Yêu cầu mật khẩu mạnh (chữ hoa, chữ thường, số, ký tự đặc biệt)
-      MSSQL_PID: "Developer"
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-job_matching}
+      TZ: Asia/Ho_Chi_Minh
     ports:
-      - "${DB_PORT}:1433"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - mssql_data:/var/opt/mssql
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - job_matching_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
-  # 2. Backend Gateway (NestJS)
-  backend:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile.dev
-    container_name: job-backend-api
-    restart: always
+  # 2. Redis 7.4.12 (Alpine) — Cache, Rate Limiting & Async Job Queue (BullMQ)
+  redis:
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    container_name: job-redis
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD is required}"
     ports:
-      - "${BACKEND_PORT}:4000"
-    environment:
-      NODE_ENV: development
-      PORT: 4000
-      DB_TYPE: mssql
-      DB_HOST: db
-      DB_PORT: 1433
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_NAME: ${DB_NAME}
-      AI_SERVICE_URL: http://ai-service:8000
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_REGION: ${AWS_REGION}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-      JWT_SECRET: ${JWT_SECRET}
+      - "${REDIS_PORT:-6379}:6379"
     volumes:
-      - ./backend:/app
-      - /app/node_modules
-    depends_on:
-      - db
+      - redis_data:/data
+    networks:
+      - job_matching_net
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$${REDIS_PASSWORD}\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
 
-  # 3. AI & Data Pipeline (FastAPI)
-  ai-service:
-    build:
-      context: ./ai-service
-      dockerfile: Dockerfile
-    container_name: job-ai-pipeline
-    restart: always
-    ports:
-      - "${AI_SERVICE_PORT}:8000"
+  # 3. RustFS (viết bằng Rust) — Object Storage chuẩn S3 chạy local thay AWS S3
+  storage:
+    image: rustfs/rustfs:latest@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    container_name: job-storage
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     environment:
-      PORT: 8000
-      DB_HOST: db
-      DB_PORT: 1433
-      DB_USER: ${DB_USER:-sa}
-      DB_PASSWORD: ${DB_PASSWORD}
-      DB_NAME: ${DB_NAME}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_REGION: ${AWS_REGION}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-    volumes:
-      - ./ai-service:/app
-    depends_on:
-      - db
-
-  # 4. Frontend (Next.js)
-  frontend:
-    build:
-      context: ./frontend
-      dockerfile: Dockerfile.dev
-    container_name: job-frontend-web
-    restart: always
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY:?STORAGE_SECRET_KEY is required}
+      RUSTFS_OBS_LOGGER_LEVEL: info
     ports:
-      - "${FRONTEND_PORT}:3000"
-    environment:
-      NEXT_PUBLIC_API_URL: http://localhost:${BACKEND_PORT}
+      - "${STORAGE_API_PORT:-9000}:9000"
+      - "${STORAGE_CONSOLE_PORT:-9001}:9001"
     volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
-    depends_on:
-      - backend
+      - storage_data:/data
+    networks:
+      - job_matching_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/health || wget -qO- http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
-  mssql_data:
+  postgres_data:
+  redis_data:
+  storage_data:
+
+networks:
+  job_matching_net:
+    driver: bridge

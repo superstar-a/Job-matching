@@ -11,7 +11,7 @@ Tài liệu này có 2 nhiệm vụ:
 | Giai đoạn | Nhánh đề xuất | Mục tiêu cốt lõi | Tiêu chí hoàn thành (Definition of Done) | Trạng thái |
 |---|---|---|---|---|
 | **GĐ 0** | `docs/v2-architecture-foundation` | Chốt kiến trúc, ERD PostgreSQL, API/MLOps spec, quy chuẩn Git & CI/CD | Bộ tài liệu `docs/` hoàn chỉnh, nhánh `archive/v1-legacy` đã backup, bạn nắm rõ toàn bộ thiết kế | ✅ Hoàn thành |
-| **GĐ 1** | `chore/v2-foundation-ci` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, MinIO, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | ⏳ Tiếp theo |
+| **GĐ 1** | `chore/v2-foundation-ci` | Dựng sạch Monorepo v2: Docker Compose (PostgreSQL 16, Redis 7, RustFS, Frontend, Backend, AI) + Healthcheck + **CI/CD pipeline chuẩn doanh nghiệp** | `docker compose up` chạy đủ 6 container healthy; CI pass đầy đủ Lint, Typecheck, Unit Test, Integration Test (Postgres + Redis container), Security Scan (Gitleaks/Audit/Bandit/Trivy), Docker multi-stage build | 🔄 Đang làm (xong 1A) |
 | **GĐ 2** | `feat/auth-and-database` | Khởi tạo Prisma schema PostgreSQL + migration đầu tiên + Auth (JWT + Refresh Token Cookie) + RBAC (`CANDIDATE`, `RECRUITER`, `ADMIN`) | Đăng ký/đăng nhập/refresh/logout/me hoạt động; Unit Test (≥ 75% cov) + Integration Test với PostgreSQL thật pass 100% | ⬜ Chưa làm |
 | **GĐ 3** | `feat/jobs-and-crawler` | Nghiệp vụ JD đầy đủ: Recruiter quản lý công ty & đăng JD + Tìm kiếm Full-Text trên PostgreSQL + Crawler Adapter chống trùng lặp (`upsert`) | CRUD Job + Search/Filter + Crawler parser; Integration Test xác minh phân quyền Recruiter & upsert không trùng | ⬜ Chưa làm |
 | **GĐ 4** | `feat/cv-minio-ai-matching` | Upload CV (PDF/DOCX) lên MinIO + Redis Queue (BullMQ) + AI Service parse CV & load model train từ **Google Colab** + Explainable Matching + Notebook Colab mẫu | Upload CV bất đồng bộ thành công; AI trả điểm khớp + kỹ năng khớp/thiếu; có notebook Colab chạy được ngay để bạn train model của riêng mình; Unit + Integration Test pass | ⬜ Chưa làm |
@@ -50,4 +50,13 @@ Sau khi hoàn thành đồ án (6 giai đoạn trên), kiến trúc này cho ph�
 | `docs/04-WORKFLOW-AND-CICD.md` | Quy trình Git PR, Conventional Commits, tháp test (Unit/Integration/E2E) & sơ đồ CI/CD DevSecOps | Chứng minh dự án áp dụng chuẩn doanh nghiệp: tự động kiểm tra code, test với DB thật, quét bảo mật và build Docker. |
 | `docs/05-ROADMAP-AND-FILE-MAP.md` | Lộ trình 6 giai đoạn, định hướng sản phẩm thật & danh mục giải thích từng file | Dùng để quản lý tiến độ và đối chiếu nhanh nhiệm vụ của từng file trong mã nguồn. |
 
-*(Các phần Giai đoạn 1 → 5 sẽ được bổ sung ngay khi chúng ta dựng từng phần.)*
+### Giai đoạn 1A — Hạ tầng Local với Docker Image Digest cố định
+
+| Đường dẫn file | Mục đích tồn tại | Nếu giảng viên hỏi, trả lời ngắn gọn |
+|---|---|---|
+| `.env.example` | File mẫu khai báo toàn bộ biến môi trường local (không chứa mật khẩu production), commit lên Git để mọi thành viên copy thành `.env` | Giúp tách cấu hình khỏi mã nguồn theo chuẩn 12-Factor App, không lộ secrets lên Git. |
+| `.env` *(gitignored)* | Biến môi trường chạy thật trên máy local | Đã được liệt kê trong `.gitignore` nên không bao giờ bị đẩy lên GitHub. |
+| `docker-compose.yml` | Khởi chạy 3 container hạ tầng (**PostgreSQL 16.16**, **Redis 7.4.12**, **RustFS**) khóa cứng bằng `@sha256` digest, có `healthcheck`, `volumes`, `networks` và `no-new-privileges:true` | Khóa digest `@sha256` đảm bảo mọi máy và CI dùng chính xác cùng 1 bản image đến từng byte; `healthcheck` giúp các service phụ thuộc khởi động đúng thứ tự. |
+| `docker-compose.test.yml` | Hạ tầng PostgreSQL (`:5433`) & Redis (`:6380`) lưu hoàn toàn trên RAM (`tmpfs`) phục vụ chạy Integration Test | Tách biệt hoàn toàn với DB dev để chạy test siêu nhanh và không bao giờ làm hỏng dữ liệu đang code. |
+
+*(Các phần Bước 1B → Giai đoạn 5 sẽ được bổ sung ngay khi chúng ta dựng từng phần.)*

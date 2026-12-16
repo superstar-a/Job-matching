@@ -13,11 +13,11 @@ flowchart LR
     FE -->|"REST API (/api/v1)\nJWT + HttpOnly Cookie"| BE["Backend API Gateway\nNestJS + Prisma\n:4000"]
 
     BE -->|"SQL + Full-Text Search"| PG[("PostgreSQL 16\n:5432")]
-    BE -->|"Upload/Download CV\n(S3-compatible API)"| MINIO[("MinIO Storage\n:9000 / Console :9001")]
+    BE -->|"Upload/Download CV\n(S3-compatible API)"| STORAGE[("RustFS Storage (Rust)\n:9000 / Console :9001")]
     BE -->|"Cache + Async Job Queue\n(BullMQ)"| REDIS[("Redis 7\n:6379")]
 
     BE -->|"HTTP nội bộ\n(Extract CV / Match Score)"| AI["AI & Crawler Service\nFastAPI + Python\n:8000"]
-    AI -->|"Đọc file CV PDF/DOCX"| MINIO
+    AI -->|"Đọc file CV PDF/DOCX"| STORAGE
     AI -->|"Load Model từ Colab\n(.onnx / .joblib)"| MODEL[("Local Models\nai-service/models/")]
 ```
 
@@ -38,7 +38,7 @@ flowchart LR
 | **Frontend** | React 19 + TypeScript + Vite + Tailwind CSS | Giữ nguyên | Tốc độ build nhanh, hệ sinh thái lớn, TypeScript bắt lỗi kiểu dữ liệu ngay lúc compile. |
 | **Backend** | NestJS + TypeScript + Prisma ORM | Giữ nguyên | Kiến trúc Modular chuẩn doanh nghiệp (Controller → Service → Repository/Prisma), hỗ trợ DI cực tốt để viết Unit Test & Integration Test. |
 | **Database** | **PostgreSQL 16** | Thay MS SQL Server | Nhẹ (~80MB RAM vs ~2GB SQL Server), mã nguồn mở miễn phí, khởi chạy cực nhanh trên GitHub Actions CI, có sẵn Full-Text Search, JSONB và `pgvector`. |
-| **Object Storage** | **MinIO** | Thay **AWS S3** | Chạy 100% local bằng Docker nhưng dùng chuẩn giao thức S3. Sau này lên AWS/Cloudflare R2 chỉ đổi 3 biến môi trường, không sửa code. |
+| **Object Storage** | **RustFS** (viết bằng Rust) | Thay **AWS S3** (và MinIO) | Mã nguồn mở Apache 2.0, chạy 100% local bằng Docker, tuân thủ chuẩn S3 API (có Web Console `:9001`). Sau này lên AWS/Cloudflare R2 chỉ đổi 3 biến môi trường, không sửa code. |
 | **Cache & Queue** | **Redis 7** | Bổ sung mới | Lưu cache truy vấn nặng, quản lý hàng đợi xử lý CV bất đồng bộ (BullMQ) và làm bộ đếm Rate Limiting chống spam. |
 | **AI & Crawler** | Python + FastAPI + Scikit-learn/ONNX | Thay **AWS Comprehend** | Tách biệt Training (Google Colab GPU) và Inference (FastAPI CPU local). FastAPI nhanh, sinh Swagger tự động và validate dữ liệu bằng Pydantic. |
 
