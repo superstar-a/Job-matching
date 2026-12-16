@@ -32,3 +32,4 @@ describe('JsonLoggerService', () => {
     stderrSpy.mockRestore();
   });
 });
+

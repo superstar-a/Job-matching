@@ -6,7 +6,9 @@ import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filte
 import { RequestIdInterceptor } from './common/interceptors/request-id.interceptor';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { validateEnv } from './config/env.validation';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
 
@@ -25,6 +27,8 @@ import { RedisModule } from './redis/redis.module';
     ]),
     PrismaModule,
     RedisModule,
+    AuthModule,
+    UsersModule,
     HealthModule,
   ],
   providers: [

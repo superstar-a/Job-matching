@@ -78,3 +78,4 @@ describe('Health & Foundation (Integration — Real PostgreSQL + Redis)', () => 
     expect(res.body.requestId).toMatch(/^req_/);
   });
 });
+

@@ -36,3 +36,4 @@ export class JsonLoggerService extends ConsoleLogger {
     }
   }
 }
+
