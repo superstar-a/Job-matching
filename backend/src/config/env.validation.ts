@@ -10,6 +10,10 @@ export interface ValidatedEnv {
   JWT_REFRESH_EXPIRES_IN: string;
   AI_SERVICE_URL: string;
   INTERNAL_API_KEY: string;
+  STORAGE_ENDPOINT: string;
+  STORAGE_ACCESS_KEY: string;
+  STORAGE_SECRET_KEY: string;
+  STORAGE_BUCKET_CVS: string;
 }
 
 const ALLOWED_ENVS = new Set(['development', 'test', 'production']);
@@ -66,5 +70,9 @@ export function validateEnv(config: Record<string, unknown>): ValidatedEnv {
     JWT_REFRESH_EXPIRES_IN: String(config.JWT_REFRESH_EXPIRES_IN ?? '7d').trim(),
     AI_SERVICE_URL: String(config.AI_SERVICE_URL ?? 'http://localhost:8000').trim(),
     INTERNAL_API_KEY: String(config.INTERNAL_API_KEY ?? 'dev-internal-api-key').trim(),
+    STORAGE_ENDPOINT: String(config.STORAGE_ENDPOINT ?? 'http://localhost:9000').trim(),
+    STORAGE_ACCESS_KEY: String(config.STORAGE_ACCESS_KEY ?? 'rustfsadmin').trim(),
+    STORAGE_SECRET_KEY: String(config.STORAGE_SECRET_KEY ?? 'rustfs_local_secret').trim(),
+    STORAGE_BUCKET_CVS: String(config.STORAGE_BUCKET_CVS ?? 'job-matching-cvs').trim(),
   };
 }

@@ -4,3 +4,7 @@ starlette==1.10.0
 pydantic==2.14.4
 pydantic-settings==2.16.4
 httpx==0.29.0
+pypdf==7.4.0
+python-docx==1.2.0
+scikit-learn==1.9.1
+joblib==1.6.0

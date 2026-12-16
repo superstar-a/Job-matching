@@ -9,11 +9,13 @@ import { validateEnv } from './config/env.validation';
 import { ApplicationsModule } from './modules/applications/applications.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CompaniesModule } from './modules/companies/companies.module';
+import { CvsModule } from './modules/cvs/cvs.module';
 import { HealthModule } from './modules/health/health.module';
 import { JobsModule } from './modules/jobs/jobs.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { RedisModule } from './redis/redis.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -30,11 +32,13 @@ import { RedisModule } from './redis/redis.module';
     ]),
     PrismaModule,
     RedisModule,
+    StorageModule,
     AuthModule,
     UsersModule,
     CompaniesModule,
     JobsModule,
     ApplicationsModule,
+    CvsModule,
     HealthModule,
   ],
   providers: [
