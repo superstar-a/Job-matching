@@ -200,5 +200,13 @@ describe('Companies, Jobs, Applications & Crawler Upsert (Integration — Real P
       .send(payload)
       .expect(201);
     expect(run2.body.data).toMatchObject({ createdCount: 0, updatedCount: 1 });
+
+    // Admin can inspect BullMQ auto-crawler schedule & last sync timestamp
+    const sched = await request(app.getHttpServer())
+      .get('/api/v1/admin/crawler/schedule')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+    expect(sched.body.data.availableSources).toContain('remotive');
+    expect(sched.body.data.lastSyncAt).toBeTruthy();
   });
 });

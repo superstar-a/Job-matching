@@ -187,7 +187,24 @@ export const jobsApi = {
     await apiRequest(`/jobs/${jobId}/save`, { method: 'DELETE' });
   },
 
-  async runAdminCrawler(): Promise<{
+  async getCrawlerSchedule(): Promise<{
+    enabled: boolean;
+    cron: string;
+    defaultSource: string;
+    availableSources: string[];
+    lastSyncAt: string | null;
+  }> {
+    const { data } = await apiRequest<{
+      enabled: boolean;
+      cron: string;
+      defaultSource: string;
+      availableSources: string[];
+      lastSyncAt: string | null;
+    }>('/admin/crawler/schedule');
+    return data;
+  },
+
+  async runAdminCrawler(sourceName = 'vn-jobboard'): Promise<{
     sourceName: string;
     totalScraped: number;
     createdCount: number;
@@ -200,7 +217,7 @@ export const jobsApi = {
       updatedCount: number;
     }>('/admin/crawler/run', {
       method: 'POST',
-      body: JSON.stringify({ sourceName: 'vn-jobboard', limit: 20 }),
+      body: JSON.stringify({ sourceName, limit: 15 }),
     });
     return data;
   },

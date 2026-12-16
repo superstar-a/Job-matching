@@ -94,7 +94,8 @@
       "!prisma/prisma.service.ts",
       "!redis/redis.service.ts",
       "!storage/storage.service.ts",
-      "!modules/cvs/cv-queue.service.ts"
+      "!modules/cvs/cv-queue.service.ts",
+      "!modules/jobs/crawler-scheduler.service.ts"
     ],
     "coverageDirectory": "../coverage",
     "coverageThreshold": {
