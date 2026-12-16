@@ -273,7 +273,7 @@ jobs:
 
       - name: Trivy Scan — Backend Image
         if: ${{ needs.detect-changes.outputs.backend == 'true' || github.event_name == 'workflow_dispatch' }}
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: job-matching-backend:ci
           format: table
@@ -294,7 +294,7 @@ jobs:
 
       - name: Trivy Scan — AI Service Image
         if: ${{ needs.detect-changes.outputs.ai-service == 'true' || github.event_name == 'workflow_dispatch' }}
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: job-matching-ai:ci
           format: table
@@ -315,7 +315,7 @@ jobs:
 
       - name: Trivy Scan — Frontend Image
         if: ${{ needs.detect-changes.outputs.frontend == 'true' || github.event_name == 'workflow_dispatch' }}
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: job-matching-frontend:ci
           format: table
