@@ -27,8 +27,9 @@ htmlcov/
 .coverage
 coverage.xml
 
-# AI Model Weights (lưu local/RustFS, không commit file nặng lên Git)
+# AI Model Weights (lưu local/RustFS, chỉ commit artifact production nhỏ gọn matcher.joblib)
 ai-service/models/*.joblib
+!ai-service/models/matcher.joblib
 ai-service/models/*.onnx
 ai-service/models/*.pkl
 ai-service/models/*.pt

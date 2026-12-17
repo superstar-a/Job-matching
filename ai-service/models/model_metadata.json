@@ -1,7 +1,21 @@
 {
   "model_name": "job-matcher",
-  "model_version": "baseline-v2.0.0",
-  "framework": "explainable-baseline",
-  "description": "Default lightweight baseline metadata. Replace with Colab-trained matcher.joblib + metadata after training."
+  "model_version": "colab-gbr-v1.1.0",
+  "trained_at": "2026-12-17T14:14:50.991547+00:00",
+  "framework": "scikit-learn-gbr",
+  "datasets": [
+    "resumeJD2_pairs.csv (500 rows)",
+    "resume_dataset_1200.csv (1200 rows)"
+  ],
+  "features": [
+    "required_skill_coverage",
+    "preferred_skill_coverage",
+    "tfidf_cosine_similarity",
+    "experience_fit_ratio"
+  ],
+  "metrics": {
+    "mae": 7.949,
+    "r2_score": 0.7957,
+    "samples": 1292
+  }
 }
-
