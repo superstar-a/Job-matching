@@ -3,6 +3,7 @@ from app.services.crawler.public_api_adapter import (
     PublicJobApiAdapter,
     parse_arbeitnow_payload,
     parse_remotive_payload,
+    parse_uit_forum_payload,
     strip_html,
 )
 
@@ -69,8 +70,45 @@ def test_parse_arbeitnow_payload_normalizes_remote_and_skills() -> None:
     assert "Python" in jobs[0].required_skills
 
 
+def test_parse_uit_forum_payload_normalizes_vietnamese_and_extracts_skills() -> None:
+    sample = {
+        "topic_list": {
+            "topics": [
+                {
+                    "id": 165472,
+                    "slug": "tma-tester-intern",
+                    "title": "TMA Tech Group tuye\u0302\u0309n du\u0323ng Tester Intern",
+                    "tags": [{"name": "internship"}, {"name": "tuyển-dụng"}],
+                },
+                {
+                    "id": 165399,
+                    "slug": "alphasphere-fullstack",
+                    "title": "[ALPHASPHERE HIRING] Full-Stack Developer Trainee Program",
+                    "tags": ["internship", "developer"],
+                },
+            ]
+        }
+    }
+
+    def fake_detail(topic_id: int) -> str:
+        if topic_id == 165399:
+            return "<p>Build web apps with TypeScript, React, Node.js, PostgreSQL and Docker.</p>"
+        return "<p>QA &amp; Automation Testing with Python and Git.</p>"
+
+    jobs = parse_uit_forum_payload(sample, limit=10, detail_fetcher=fake_detail)
+    assert len(jobs) == 2
+    assert jobs[0].external_id == "uit-forum-165472"
+    assert jobs[0].company_name == "TMA Tech Group"
+    assert "tuyển dụng" in jobs[0].title
+    assert jobs[0].currency == "VND"
+    assert jobs[1].company_name == "ALPHASPHERE"
+    assert "TypeScript" in jobs[1].required_skills
+    assert "React" in jobs[1].required_skills
+
+
 def test_resolve_adapter_selects_public_api_or_html() -> None:
     assert isinstance(resolve_adapter("remotive"), PublicJobApiAdapter)
     assert isinstance(resolve_adapter("arbeitnow"), PublicJobApiAdapter)
+    assert isinstance(resolve_adapter("uit-forum"), PublicJobApiAdapter)
     html_adapter = resolve_adapter("vn-jobboard")
     assert html_adapter.source_name == "vn-jobboard"

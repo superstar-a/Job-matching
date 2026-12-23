@@ -77,6 +77,23 @@ describe('CvsService', () => {
     expect(prismaMock.auditLog.create).toHaveBeenCalledTimes(1);
   });
 
+  it('decodes Multer latin1-mojibake Vietnamese filenames back to valid UTF-8', async () => {
+    prismaMock.cv.count.mockResolvedValueOnce(0);
+    prismaMock.cv.create.mockImplementationOnce(async ({ data }: { data: Record<string, unknown> }) => ({
+      id: 'cv-vn',
+      ...data,
+    }));
+    const mojibakeName = Buffer.from('PHẠM CÔNG SỸ.pdf', 'utf8').toString('latin1');
+
+    const res = await service.createFromUpload(
+      'cand-1',
+      { originalname: mojibakeName, buffer: Buffer.from('%PDF-1.4 Vietnamese CV') },
+      jest.fn(async () => undefined),
+    );
+
+    expect(res.originalFilename).toBe('PHẠM CÔNG SỸ.pdf');
+  });
+
   it('enforces strict CV ownership on read and delete', async () => {
     prismaMock.cv.findUnique.mockResolvedValueOnce(null);
     await expect(service.findOneWithOwnership('missing', candidate)).rejects.toThrow(

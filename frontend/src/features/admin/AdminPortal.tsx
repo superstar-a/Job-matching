@@ -16,7 +16,7 @@ export default function AdminPortal() {
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [schedule, setSchedule] = useState<CrawlerScheduleInfo | null>(null);
-  const [selectedSource, setSelectedSource] = useState('vn-jobboard');
+  const [selectedSource, setSelectedSource] = useState('uit-forum');
   const [crawlResult, setCrawlResult] = useState<string | null>(null);
   const [runningCrawler, setRunningCrawler] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,9 +102,10 @@ export default function AdminPortal() {
               onChange={(e) => setSelectedSource(e.target.value)}
               className="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
             >
-              <option value="vn-jobboard">vn-jobboard (Mẫu nội bộ)</option>
+              <option value="uit-forum">UIT Forum Internship (JD thực tập VN)</option>
               <option value="remotive">Remotive Public API (JD IT thật)</option>
               <option value="arbeitnow">Arbeitnow Public API (JD IT thật)</option>
+              <option value="vn-jobboard">vn-jobboard (Mẫu nội bộ)</option>
             </select>
 
             <button

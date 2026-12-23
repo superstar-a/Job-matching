@@ -28,6 +28,22 @@ interface AiMatchBatchResponse {
   }>;
 }
 
+export function normalizeUploadFilename(rawName: string | undefined, fallback: string): string {
+  if (!rawName || !rawName.trim()) {
+    return fallback;
+  }
+  const hasHighUnicode = /[^\u0000-\u00ff]/.test(rawName);
+  const hasLatin1Mojibake = /[\u0080-\u00ff]/.test(rawName);
+  let normalized = rawName;
+  if (!hasHighUnicode && hasLatin1Mojibake) {
+    const decoded = Buffer.from(rawName, 'latin1').toString('utf8');
+    if (!decoded.includes('\ufffd')) {
+      normalized = decoded;
+    }
+  }
+  return normalized.normalize('NFC').trim().slice(0, 200) || fallback;
+}
+
 @Injectable()
 export class CvsService {
   private readonly logger = new Logger(CvsService.name);
@@ -44,7 +60,7 @@ export class CvsService {
     enqueueJob: (cvId: string) => Promise<void>,
   ) {
     const validated = validateCvBuffer(file?.buffer, userId);
-    const safeFilename = (file?.originalname || `cv.${validated.extension}`).slice(0, 200);
+    const safeFilename = normalizeUploadFilename(file?.originalname, `cv.${validated.extension}`);
 
     await this.storage.uploadObject(validated.storageKey, file!.buffer, validated.detectedMime);
 
