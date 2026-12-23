@@ -117,20 +117,33 @@ def test_parse_fit_hcmus_payload_extracts_vietnamese_jobs_and_skills() -> None:
                     "PostID": 17727,
                     "PostTitle": "[Q2] Golden Owl Corporation Tuyển dụng Thực Tập Sinh AI",
                     "PostDetailsUrl": "/vn/Default.aspx?tabid=292&newsid=17727",
-                }
+                },
+                {
+                    "PostID": 10001,
+                    "PostTitle": "Old Expired Job",
+                    "PostDetailsUrl": "/vn/Default.aspx?tabid=292&newsid=10001",
+                },
             ],
         },
     }
 
-    detail_html = "<p>Tuyển thực tập sinh Python, FastAPI, Docker và Machine Learning.</p>"
+    def fake_fit_detail(url: str) -> str:
+        if "10001" in url:
+            return "<p>Hạn nộp: 01/01/2020. Đã hết hạn tuyển.</p>"
+        return (
+            "<p>Tuyển thực tập sinh Python, FastAPI, Docker và Machine Learning. "
+            "Hạn nộp: 31/12/2030.</p>"
+        )
+
     jobs = parse_fit_hcmus_payload(
         sample,
         limit=10,
-        detail_fetcher=lambda _url: detail_html,
+        detail_fetcher=fake_fit_detail,
     )
     assert len(jobs) == 1
     assert jobs[0].external_id == "fit-hcmus-17727"
     assert jobs[0].company_name == "Golden Owl Corporation"
+    assert jobs[0].expires_at is not None and jobs[0].expires_at.startswith("2030-12-31")
     assert (
         jobs[0].source_url == "https://www.fit.hcmus.edu.vn/vn/Default.aspx?tabid=292&newsid=17727"
     )

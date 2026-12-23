@@ -7,7 +7,9 @@ import type {
   CvItem,
   JobItem,
   MatchResultItem,
+  OutreachDraft,
   PaginationMeta,
+  SendOutreachResult,
   WorkMode,
 } from '../types';
 import { apiRequest, setAccessToken } from './client';
@@ -127,12 +129,14 @@ export const jobsApi = {
     workMode?: WorkMode | '';
     skill?: string;
     location?: string;
+    sourceName?: string;
   }): Promise<{ data: JobItem[]; meta: PaginationMeta }> {
     const qs = new URLSearchParams();
     if (params.q) qs.set('q', params.q);
     if (params.workMode) qs.set('workMode', params.workMode);
     if (params.skill) qs.set('skill', params.skill);
     if (params.location) qs.set('location', params.location);
+    if (params.sourceName) qs.set('sourceName', params.sourceName);
     const res = await apiRequest<JobItem[]>(`/jobs?${qs.toString()}`);
     return {
       data: res.data,
@@ -256,6 +260,29 @@ export const cvsApi = {
 export const applicationsApi = {
   async apply(input: { jobId: string; cvId?: string; coverLetter?: string }): Promise<ApplicationItem> {
     const { data } = await apiRequest<ApplicationItem>('/applications', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return data;
+  },
+
+  async draftOutreach(input: { jobId: string; cvId?: string }): Promise<OutreachDraft> {
+    const { data } = await apiRequest<OutreachDraft>('/applications/outreach/draft', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+    return data;
+  },
+
+  async sendOutreach(input: {
+    jobId: string;
+    cvId?: string;
+    recipientEmail: string;
+    subject: string;
+    emailBody: string;
+    tailoredCvSummary?: string;
+  }): Promise<SendOutreachResult> {
+    const { data } = await apiRequest<SendOutreachResult>('/applications/outreach/send', {
       method: 'POST',
       body: JSON.stringify(input),
     });

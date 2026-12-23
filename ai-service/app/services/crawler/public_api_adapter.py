@@ -3,6 +3,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import httpx
@@ -18,6 +19,62 @@ COMPANY_BEFORE_TUYEN_RE = re.compile(
     r"^(?:\[[^\]]+\]\s*)?(.+?)\s+(?:tuyển dụng|hiring)\b",
     re.IGNORECASE,
 )
+DEADLINE_DMY_RE = re.compile(
+    r"(?:hạn\s*(?:nộp|chót|ứng\s*tuyển)|deadline|apply\s*before|đến\s*hết\s*ngày)"
+    r"[^\d]{0,20}(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2})",
+    re.IGNORECASE,
+)
+DEADLINE_YMD_RE = re.compile(
+    r"(?:hạn\s*(?:nộp|chót|ứng\s*tuyển)|deadline|apply\s*before)"
+    r"[^\d]{0,20}(20\d{2})[/.-](\d{1,2})[/.-](\d{1,2})",
+    re.IGNORECASE,
+)
+MAX_POST_AGE_DAYS = 45
+
+
+def parse_iso_datetime(raw: str | None) -> datetime | None:
+    if not raw or not raw.strip():
+        return None
+    cleaned = raw.strip().replace("Z", "+00:00")
+    try:
+        dt = datetime.fromisoformat(cleaned)
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=UTC)
+    except ValueError:
+        return None
+
+
+def extract_deadline_datetime(text: str) -> datetime | None:
+    dmy = DEADLINE_DMY_RE.search(text or "")
+    if dmy:
+        day, month, year = int(dmy.group(1)), int(dmy.group(2)), int(dmy.group(3))
+        try:
+            return datetime(year, month, day, 23, 59, 59, tzinfo=UTC)
+        except ValueError:
+            return None
+    ymd = DEADLINE_YMD_RE.search(text or "")
+    if ymd:
+        year, month, day = int(ymd.group(1)), int(ymd.group(2)), int(ymd.group(3))
+        try:
+            return datetime(year, month, day, 23, 59, 59, tzinfo=UTC)
+        except ValueError:
+            return None
+    return None
+
+
+def resolve_active_expiry(
+    text: str,
+    published_at: datetime | None,
+    now: datetime | None = None,
+) -> tuple[bool, str]:
+    """Returns (is_active, expires_at_iso). Filters out expired deadlines and stale posts."""
+    ref_now = now or datetime.now(UTC)
+    explicit_deadline = extract_deadline_datetime(text)
+    if explicit_deadline is not None:
+        return (explicit_deadline >= ref_now, explicit_deadline.isoformat())
+    if published_at is not None and (ref_now - published_at) > timedelta(days=MAX_POST_AGE_DAYS):
+        return (False, (published_at + timedelta(days=30)).isoformat())
+    base_date = published_at or ref_now
+    return (True, (base_date + timedelta(days=30)).isoformat())
 
 
 def strip_html(raw: str) -> str:
@@ -47,8 +104,9 @@ def parse_uit_forum_payload(
     data: dict[str, Any],
     limit: int = 20,
     detail_fetcher: Callable[[int], str] | None = None,
+    now: datetime | None = None,
 ) -> list[NormalizedJob]:
-    """Converts UIT Discourse Forum tag JSON payload into NormalizedJob records + NLP skills."""
+    """Converts UIT Discourse Forum tag JSON payload into active NormalizedJob records."""
     topics = data.get("topic_list", {}).get("topics", [])
     results: list[NormalizedJob] = []
     seen: set[str] = set()
@@ -56,6 +114,8 @@ def parse_uit_forum_payload(
     for item in topics:
         if len(results) >= limit:
             break
+        if item.get("closed") or item.get("archived"):
+            continue
         topic_id_raw = item.get("id")
         if topic_id_raw is None:
             continue
@@ -65,6 +125,12 @@ def parse_uit_forum_payload(
         if not title or ext_id in seen:
             continue
         seen.add(ext_id)
+
+        published_at = parse_iso_datetime(str(item.get("created_at") or ""))
+        if published_at is not None:
+            ref_now = now or datetime.now(UTC)
+            if (ref_now - published_at) > timedelta(days=MAX_POST_AGE_DAYS):
+                continue
 
         slug = str(item.get("slug", "topic")).strip() or "topic"
         raw_tags = item.get("tags", [])
@@ -82,6 +148,12 @@ def parse_uit_forum_payload(
             body_text = normalize_vi_text(strip_html(str(item.get("excerpt", ""))))
 
         clean_desc = (body_text or title)[:2000]
+        is_active, expires_at = resolve_active_expiry(
+            f"{title} {clean_desc}", published_at=published_at, now=now
+        )
+        if not is_active:
+            continue
+
         nlp_skills = [
             s.name for s in extract_skills_from_text(f"{title} {clean_desc} {' '.join(tag_names)}")
         ]
@@ -107,6 +179,7 @@ def parse_uit_forum_payload(
                 requirements=clean_desc[:600],
                 required_skills=nlp_skills[:6],
                 preferred_skills=nlp_skills[6:10],
+                expires_at=expires_at,
             )
         )
 
@@ -117,8 +190,9 @@ def parse_fit_hcmus_payload(
     data: dict[str, Any],
     limit: int = 20,
     detail_fetcher: Callable[[str], str] | None = None,
+    now: datetime | None = None,
 ) -> list[NormalizedJob]:
-    """Converts FIT HCMUS (tabid=265) getPosts JSON payload into NormalizedJob records."""
+    """Converts FIT HCMUS (tabid=265) getPosts JSON payload into active NormalizedJob records."""
     results_obj = data.get("Results")
     posts = results_obj.get("Posts", []) if isinstance(results_obj, dict) else []
     results: list[NormalizedJob] = []
@@ -137,6 +211,12 @@ def parse_fit_hcmus_payload(
             continue
         seen.add(ext_id)
 
+        published_at = parse_iso_datetime(str(item.get("LastUpdate") or ""))
+        if published_at is not None:
+            ref_now = now or datetime.now(UTC)
+            if (ref_now - published_at) > timedelta(days=MAX_POST_AGE_DAYS):
+                continue
+
         full_url = (
             details_url
             if details_url.startswith("http")
@@ -149,6 +229,12 @@ def parse_fit_hcmus_payload(
             body_text = normalize_vi_text(strip_html(detail_fetcher(full_url)))
 
         clean_desc = (body_text or title)[:2000]
+        is_active, expires_at = resolve_active_expiry(
+            f"{title} {clean_desc}", published_at=published_at, now=now
+        )
+        if not is_active:
+            continue
+
         nlp_skills = [s.name for s in extract_skills_from_text(f"{title} {clean_desc}")]
         company_name = extract_uit_company_name(title)
         if company_name == "UIT Career Partner":
@@ -175,6 +261,7 @@ def parse_fit_hcmus_payload(
                 requirements=clean_desc[:600],
                 required_skills=nlp_skills[:6],
                 preferred_skills=nlp_skills[6:10],
+                expires_at=expires_at,
             )
         )
 

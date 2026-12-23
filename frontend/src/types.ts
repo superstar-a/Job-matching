@@ -64,8 +64,10 @@ export interface JobItem {
   minYearsExp: number;
   sourceType: 'MANUAL' | 'SCRAPED';
   sourceName: string;
+  sourceUrl?: string | null;
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
   publishedAt?: string | null;
+  expiresAt?: string | null;
   company: {
     id: string;
     name: string;
@@ -135,6 +137,31 @@ export interface ApplicationItem {
     email: string;
     candidateProfile?: CandidateProfile | null;
   };
+}
+
+export interface OutreachDraft {
+  jobId: string;
+  jobTitle: string;
+  companyName: string;
+  sourceUrl?: string | null;
+  cvId: string | null;
+  cvFilename: string | null;
+  recipientEmail: string | null;
+  hasContactEmail: boolean;
+  contactWarning: string | null;
+  matchedSkills: string[];
+  missingSkills: string[];
+  subject: string;
+  emailBody: string;
+  tailoredCvSummary: string;
+}
+
+export interface SendOutreachResult {
+  application: ApplicationItem;
+  deliveryMode: string;
+  recipientEmail: string;
+  mailtoUrl: string;
+  message: string;
 }
 
 export interface PaginationMeta {
