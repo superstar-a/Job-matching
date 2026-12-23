@@ -1,4 +1,5 @@
 import html
+import json
 import re
 import unicodedata
 from collections.abc import Callable
@@ -112,6 +113,74 @@ def parse_uit_forum_payload(
     return results
 
 
+def parse_fit_hcmus_payload(
+    data: dict[str, Any],
+    limit: int = 20,
+    detail_fetcher: Callable[[str], str] | None = None,
+) -> list[NormalizedJob]:
+    """Converts FIT HCMUS (tabid=265) getPosts JSON payload into NormalizedJob records."""
+    results_obj = data.get("Results")
+    posts = results_obj.get("Posts", []) if isinstance(results_obj, dict) else []
+    results: list[NormalizedJob] = []
+    seen: set[str] = set()
+
+    for item in posts:
+        if len(results) >= limit:
+            break
+        post_id = str(item.get("PostID", "")).strip()
+        title = normalize_vi_text(str(item.get("PostTitle", "")))
+        details_url = str(item.get("PostDetailsUrl", "")).strip()
+        if not post_id or not title:
+            continue
+        ext_id = f"fit-hcmus-{post_id}"
+        if ext_id in seen:
+            continue
+        seen.add(ext_id)
+
+        full_url = (
+            details_url
+            if details_url.startswith("http")
+            else f"https://www.fit.hcmus.edu.vn{details_url}"
+            if details_url
+            else "https://www.fit.hcmus.edu.vn/vn/Default.aspx?tabid=265"
+        )
+        body_text = ""
+        if detail_fetcher is not None and details_url:
+            body_text = normalize_vi_text(strip_html(detail_fetcher(full_url)))
+
+        clean_desc = (body_text or title)[:2000]
+        nlp_skills = [s.name for s in extract_skills_from_text(f"{title} {clean_desc}")]
+        company_name = extract_uit_company_name(title)
+        if company_name == "UIT Career Partner":
+            company_name = "FIT HCMUS Partner"
+
+        lower_text = f"{title} {clean_desc}".lower()
+        work_mode: Literal["ONSITE", "HYBRID", "REMOTE"] = (
+            "REMOTE" if "remote" in lower_text else "HYBRID" if "hybrid" in lower_text else "ONSITE"
+        )
+        location = "Hà Nội" if "hà nội" in lower_text else "TP. Hồ Chí Minh"
+
+        results.append(
+            NormalizedJob(
+                external_id=ext_id,
+                source_name="fit-hcmus",
+                source_url=full_url,
+                title=title[:190],
+                company_name=company_name[:140],
+                location=location,
+                work_mode=work_mode,
+                currency="VND",
+                min_years_exp=0,
+                description=clean_desc,
+                requirements=clean_desc[:600],
+                required_skills=nlp_skills[:6],
+                preferred_skills=nlp_skills[6:10],
+            )
+        )
+
+    return results
+
+
 def parse_remotive_payload(data: dict[str, Any], limit: int = 20) -> list[NormalizedJob]:
     """Converts Remotive Public API JSON payload into NormalizedJob records + NLP skills."""
     jobs_raw = data.get("jobs", [])
@@ -206,16 +275,18 @@ def parse_arbeitnow_payload(data: dict[str, Any], limit: int = 20) -> list[Norma
 
 
 class PublicJobApiAdapter(BaseJobCrawler):
-    """Fetches real IT jobs from public, legal job board APIs (Remotive / Arbeitnow / UIT Forum)."""
+    """Fetches real IT jobs from public job board APIs (Remotive / Arbeitnow / UIT / FIT HCMUS)."""
 
     ENDPOINTS: dict[str, str] = {
         "remotive": "https://remotive.com/api/remote-jobs?category=software-dev",
         "arbeitnow": "https://www.arbeitnow.com/api/job-board-api",
         "uit-forum": "https://forum.uit.edu.vn/tag/internship/4355.json",
+        "fit-hcmus": "https://www.fit.hcmus.edu.vn/vn/Default.aspx?tabid=265",
     }
 
     def __init__(
-        self, source_name: Literal["remotive", "arbeitnow", "uit-forum"] = "remotive"
+        self,
+        source_name: Literal["remotive", "arbeitnow", "uit-forum", "fit-hcmus"] = "remotive",
     ) -> None:
         self.source_name = source_name
 
@@ -234,6 +305,40 @@ class PublicJobApiAdapter(BaseJobCrawler):
                 headers={"User-Agent": "JobMatchingV2-AcademicCrawler/2.0"},
                 follow_redirects=True,
             ) as client:
+                if self.source_name == "fit-hcmus":
+                    post_payload = json.dumps(
+                        {"CategoryId": 9, "PageSize": safe_limit, "PageIndex": 1, "Keyword": ""}
+                    )
+                    response = client.post(
+                        url,
+                        data={"action": "getPosts", "data": post_payload},
+                        headers={
+                            "X-OFFICIAL-REQUEST": "TRUE",
+                            "X-Requested-With": "XMLHttpRequest",
+                            "Referer": url,
+                        },
+                    )
+                    response.raise_for_status()
+                    raw_json = response.text.split('<div class="Đối tác_footer"')[0].strip()
+                    payload = json.loads(raw_json)
+
+                    def fetch_fit_detail(detail_url: str) -> str:
+                        try:
+                            detail = client.get(detail_url, timeout=8.0)
+                            detail.raise_for_status()
+                            body_match = re.search(
+                                r'id="dnn_ctr\d+_ModuleContent"[^>]*>(.*?)<!-- End_Module',
+                                detail.text,
+                                re.IGNORECASE | re.DOTALL,
+                            )
+                            return body_match.group(1) if body_match else ""
+                        except Exception:
+                            return ""
+
+                    return parse_fit_hcmus_payload(
+                        payload, limit=safe_limit, detail_fetcher=fetch_fit_detail
+                    )
+
                 response = client.get(url)
                 response.raise_for_status()
                 payload = response.json()

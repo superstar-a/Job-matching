@@ -103,6 +103,7 @@ export default function AdminPortal() {
               className="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
             >
               <option value="uit-forum">UIT Forum Internship (JD thực tập VN)</option>
+              <option value="fit-hcmus">FIT HCMUS Tuyển dụng (ĐH KHTN TP.HCM)</option>
               <option value="remotive">Remotive Public API (JD IT thật)</option>
               <option value="arbeitnow">Arbeitnow Public API (JD IT thật)</option>
               <option value="vn-jobboard">vn-jobboard (Mẫu nội bộ)</option>

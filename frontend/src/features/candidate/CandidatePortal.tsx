@@ -63,22 +63,21 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
     }
   }, [query, workMode, skillFilter]);
 
-  const loadCvsAndMatches = useCallback(async () => {
+  const loadCvs = useCallback(async (preferredId?: string | null) => {
     try {
       const list = await cvsApi.listMine();
       setCvs(list);
-      const activeId = selectedCvId && list.some((c) => c.id === selectedCvId) ? selectedCvId : list[0]?.id ?? null;
-      setSelectedCvId(activeId);
-      if (activeId) {
-        const matchList = await cvsApi.getMatches(activeId);
-        setMatches(matchList);
-      } else {
-        setMatches([]);
-      }
+      setSelectedCvId((current) => {
+        const target = preferredId ?? current;
+        if (target && list.some((c) => c.id === target)) {
+          return target;
+        }
+        return list[0]?.id ?? null;
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách CV.');
     }
-  }, [selectedCvId]);
+  }, []);
 
   const loadSavedAndApps = useCallback(async () => {
     try {
@@ -95,19 +94,45 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
   }, [loadJobs]);
 
   useEffect(() => {
-    void loadCvsAndMatches();
+    void loadCvs();
     void loadSavedAndApps();
-  }, [loadCvsAndMatches, loadSavedAndApps]);
+  }, [loadCvs, loadSavedAndApps]);
 
-  // Poll automatically while any CV is PENDING or PROCESSING
+  const activeCv = cvs.find((c) => c.id === selectedCvId) ?? null;
+  const activeCvStatus = activeCv?.parseStatus ?? null;
+  const hasPendingCv = cvs.some((c) => c.parseStatus === 'PENDING' || c.parseStatus === 'PROCESSING');
+
   useEffect(() => {
-    const hasPending = cvs.some((c) => c.parseStatus === 'PENDING' || c.parseStatus === 'PROCESSING');
-    if (!hasPending) return;
+    if (!selectedCvId) {
+      setMatches([]);
+      return;
+    }
+    let cancelled = false;
+    void cvsApi
+      .getMatches(selectedCvId)
+      .then((matchList) => {
+        if (!cancelled) {
+          setMatches(matchList);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Không thể tải danh sách gợi ý AI.');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCvId, activeCvStatus]);
+
+  // Poll automatically while any CV is PENDING or PROCESSING (3s interval avoids rate-limit bursts)
+  useEffect(() => {
+    if (!hasPendingCv) return;
     const timer = window.setInterval(() => {
-      void loadCvsAndMatches();
-    }, 2000);
+      void loadCvs();
+    }, 3000);
     return () => window.clearInterval(timer);
-  }, [cvs, loadCvsAndMatches]);
+  }, [hasPendingCv, loadCvs]);
 
   const handleUploadCv = async (file: File | undefined) => {
     if (!file) return;
@@ -116,9 +141,8 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
     setUploading(true);
     try {
       const uploaded = await cvsApi.upload(file);
-      setSelectedCvId(uploaded.id);
       setNotice('Đã tải CV lên RustFS và đưa vào hàng đợi AI BullMQ! Đang phân tích...');
-      await loadCvsAndMatches();
+      await loadCvs(uploaded.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload CV thất bại.');
     } finally {
@@ -168,8 +192,6 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
       setError(err instanceof Error ? err.message : 'Cập nhật hồ sơ thất bại.');
     }
   };
-
-  const activeCv = cvs.find((c) => c.id === selectedCvId) ?? null;
 
   return (
     <div className="space-y-6">
@@ -337,7 +359,11 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
                   accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   disabled={uploading}
                   className="hidden"
-                  onChange={(e) => void handleUploadCv(e.target.files?.[0])}
+                  onChange={(e) => {
+                    const selectedFile = e.target.files?.[0];
+                    e.target.value = '';
+                    void handleUploadCv(selectedFile);
+                  }}
                 />
               </label>
             </div>
@@ -373,7 +399,7 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
                         aria-label="Xóa CV"
                         onClick={(e) => {
                           e.stopPropagation();
-                          void cvsApi.remove(cv.id).then(loadCvsAndMatches);
+                          void cvsApi.remove(cv.id).then(() => loadCvs());
                         }}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
                       >
@@ -399,7 +425,7 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
                       void cvsApi
                         .rematch(activeCv.id)
                         .then(() => setNotice('Đã xếp hàng chấm điểm lại!'))
-                        .then(loadCvsAndMatches)
+                        .then(() => loadCvs(activeCv.id))
                     }
                     className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700"
                   >

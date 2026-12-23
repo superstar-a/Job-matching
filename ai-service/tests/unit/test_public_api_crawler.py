@@ -2,6 +2,7 @@ from app.api.crawler import resolve_adapter
 from app.services.crawler.public_api_adapter import (
     PublicJobApiAdapter,
     parse_arbeitnow_payload,
+    parse_fit_hcmus_payload,
     parse_remotive_payload,
     parse_uit_forum_payload,
     strip_html,
@@ -106,9 +107,39 @@ def test_parse_uit_forum_payload_normalizes_vietnamese_and_extracts_skills() -> 
     assert "React" in jobs[1].required_skills
 
 
+def test_parse_fit_hcmus_payload_extracts_vietnamese_jobs_and_skills() -> None:
+    sample = {
+        "Status": "OK",
+        "Results": {
+            "Total": 2981,
+            "Posts": [
+                {
+                    "PostID": 17727,
+                    "PostTitle": "[Q2] Golden Owl Corporation Tuyển dụng Thực Tập Sinh AI",
+                    "PostDetailsUrl": "/vn/Default.aspx?tabid=292&newsid=17727",
+                }
+            ],
+        },
+    }
+
+    detail_html = "<p>Tuyển thực tập sinh Python, FastAPI, Docker và Machine Learning.</p>"
+    jobs = parse_fit_hcmus_payload(
+        sample,
+        limit=10,
+        detail_fetcher=lambda _url: detail_html,
+    )
+    assert len(jobs) == 1
+    assert jobs[0].external_id == "fit-hcmus-17727"
+    assert jobs[0].company_name == "Golden Owl Corporation"
+    assert jobs[0].source_url == "https://www.fit.hcmus.edu.vn/vn/Default.aspx?tabid=292&newsid=17727"
+    assert "Python" in jobs[0].required_skills
+    assert "FastAPI" in jobs[0].required_skills
+
+
 def test_resolve_adapter_selects_public_api_or_html() -> None:
     assert isinstance(resolve_adapter("remotive"), PublicJobApiAdapter)
     assert isinstance(resolve_adapter("arbeitnow"), PublicJobApiAdapter)
     assert isinstance(resolve_adapter("uit-forum"), PublicJobApiAdapter)
+    assert isinstance(resolve_adapter("fit-hcmus"), PublicJobApiAdapter)
     html_adapter = resolve_adapter("vn-jobboard")
     assert html_adapter.source_name == "vn-jobboard"
