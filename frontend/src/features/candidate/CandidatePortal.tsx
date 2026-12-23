@@ -441,6 +441,16 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
                         >
                           <Eye className="w-3.5 h-3.5" /> Chi tiết JD
                         </button>
+                        {job.sourceUrl && (
+                          <a
+                            href={job.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-lg border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" /> Bài gốc
+                          </a>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -639,6 +649,16 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
                       >
                         <Eye className="w-3.5 h-3.5" /> Xem JD
                       </button>
+                      {m.job.sourceUrl && (
+                        <a
+                          href={m.job.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" /> Bài gốc
+                        </a>
+                      )}
                       <button
                         type="button"
                         disabled={outreachLoading}
@@ -806,19 +826,22 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
               </button>
             </div>
 
-            <div className="space-y-3 text-sm text-slate-700">
+            <div className="space-y-4 text-sm text-slate-700">
               <div>
-                <h4 className="font-semibold text-slate-900 mb-1">Mô tả công việc & Liên hệ</h4>
-                <p className="whitespace-pre-line text-xs leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
+                <h4 className="font-semibold text-slate-900 mb-1.5">Mô tả công việc & Liên hệ</h4>
+                <div className="whitespace-pre-line text-sm leading-6 bg-slate-50 p-4 rounded-xl border border-slate-200 font-normal">
                   {detailJob.description}
-                </p>
+                </div>
               </div>
-              <div>
-                <h4 className="font-semibold text-slate-900 mb-1">Yêu cầu ứng viên</h4>
-                <p className="whitespace-pre-line text-xs leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  {detailJob.requirements}
-                </p>
-              </div>
+              {detailJob.requirements &&
+                !detailJob.description.startsWith(detailJob.requirements.slice(0, 80)) && (
+                  <div>
+                    <h4 className="font-semibold text-slate-900 mb-1.5">Yêu cầu ứng viên</h4>
+                    <div className="whitespace-pre-line text-sm leading-6 bg-slate-50 p-4 rounded-xl border border-slate-200 font-normal">
+                      {detailJob.requirements}
+                    </div>
+                  </div>
+                )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">

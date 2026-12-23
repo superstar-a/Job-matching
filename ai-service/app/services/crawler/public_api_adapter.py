@@ -12,7 +12,11 @@ from app.services.crawler.base import BaseJobCrawler, NormalizedJob
 from app.services.crawler.html_adapter import HtmlJobBoardAdapter
 from app.services.nlp_service import extract_skills_from_text
 
+HTML_BLOCK_BREAK_RE = re.compile(r"</(?:p|div|h[1-6]|tr|ul|ol)>|<br\s*/?>", re.IGNORECASE)
+HTML_LI_RE = re.compile(r"<li[^>]*>", re.IGNORECASE)
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+HORIZONTAL_WS_RE = re.compile(r"[ \t\r\f\v]+")
+MULTI_NEWLINE_RE = re.compile(r"\n{3,}")
 WHITESPACE_RE = re.compile(r"\s+")
 COMPANY_BRACKET_HIRING_RE = re.compile(r"^\[([^\]]+?)\s+HIRING\]", re.IGNORECASE)
 COMPANY_BEFORE_TUYEN_RE = re.compile(
@@ -78,13 +82,19 @@ def resolve_active_expiry(
 
 
 def strip_html(raw: str) -> str:
-    text = HTML_TAG_RE.sub(" ", raw or "")
-    return WHITESPACE_RE.sub(" ", text).strip()
+    text = HTML_LI_RE.sub("\n• ", raw or "")
+    text = HTML_BLOCK_BREAK_RE.sub("\n", text)
+    text = HTML_TAG_RE.sub(" ", text)
+    lines = [HORIZONTAL_WS_RE.sub(" ", line).strip() for line in text.splitlines()]
+    cleaned = "\n".join(line for line in lines if line)
+    return MULTI_NEWLINE_RE.sub("\n\n", cleaned).strip()
 
 
 def normalize_vi_text(raw: str) -> str:
-    """Normalizes decomposed Vietnamese Unicode (NFD) and HTML entities to clean NFC text."""
-    return WHITESPACE_RE.sub(" ", unicodedata.normalize("NFC", html.unescape(raw or ""))).strip()
+    """Normalizes Vietnamese Unicode (NFD -> NFC) and HTML entities, keeping line breaks."""
+    unescaped = unicodedata.normalize("NFC", html.unescape(raw or ""))
+    lines = [HORIZONTAL_WS_RE.sub(" ", line).strip() for line in unescaped.splitlines()]
+    return "\n".join(line for line in lines if line).strip()
 
 
 def extract_uit_company_name(title: str) -> str:
