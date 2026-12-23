@@ -32,8 +32,12 @@ export function normalizeUploadFilename(rawName: string | undefined, fallback: s
   if (!rawName || !rawName.trim()) {
     return fallback;
   }
-  const hasHighUnicode = /[^\u0000-\u00ff]/.test(rawName);
-  const hasLatin1Mojibake = /[\u0080-\u00ff]/.test(rawName);
+  const chars = Array.from(rawName);
+  const hasHighUnicode = chars.some((ch) => ch.charCodeAt(0) > 0xff);
+  const hasLatin1Mojibake = chars.some((ch) => {
+    const code = ch.charCodeAt(0);
+    return code >= 0x80 && code <= 0xff;
+  });
   let normalized = rawName;
   if (!hasHighUnicode && hasLatin1Mojibake) {
     const decoded = Buffer.from(rawName, 'latin1').toString('utf8');
