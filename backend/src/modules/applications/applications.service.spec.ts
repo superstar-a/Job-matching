@@ -6,12 +6,14 @@ import {
 } from '@nestjs/common';
 import { ApplicationStatus, JobStatus, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { ApplicationsService } from './applications.service';
+import { ApplicationsService, extractRecruiterEmail } from './applications.service';
 
 describe('ApplicationsService', () => {
   const prismaMock = {
+    user: { findUnique: jest.fn() },
     job: { findUnique: jest.fn() },
-    cv: { findUnique: jest.fn() },
+    cv: { findUnique: jest.fn(), findFirst: jest.fn() },
+    auditLog: { create: jest.fn() },
     application: {
       findUnique: jest.fn(),
       create: jest.fn(),
@@ -94,5 +96,69 @@ describe('ApplicationsService', () => {
       { status: ApplicationStatus.INTERVIEW, recruiterNote: 'Strong NestJS skills' },
     );
     expect(updated.status).toBe(ApplicationStatus.INTERVIEW);
+  });
+
+  it('extracts recruiter email and drafts/sends tailored outreach for candidate review', async () => {
+    expect(extractRecruiterEmail('Send CV to careers@techviet.vn or noreply@example.com')).toBe(
+      'careers@techviet.vn',
+    );
+    expect(extractRecruiterEmail('No email here')).toBeNull();
+
+    prismaMock.user.findUnique.mockResolvedValueOnce({
+      id: 'cand-1',
+      fullName: 'Phạm Công Sỹ',
+      email: 'sy@utc2.edu.vn',
+      candidateProfile: { headline: 'Full-Stack Dev', yearsExperience: 1 },
+    });
+    prismaMock.job.findUnique.mockResolvedValueOnce({
+      id: 'j1',
+      title: 'Backend Intern',
+      status: JobStatus.PUBLISHED,
+      description: 'Apply via hr@goldenowl.vn for NestJS backend role.',
+      requirements: 'TypeScript, NestJS, Docker',
+      sourceUrl: 'https://forum.uit.edu.vn/t/1',
+      company: { name: 'Golden Owl', description: '' },
+      jobSkills: [
+        { isRequired: true, skill: { name: 'NestJS' } },
+        { isRequired: true, skill: { name: 'Docker' } },
+      ],
+    });
+    prismaMock.cv.findFirst.mockResolvedValueOnce({
+      id: 'cv-1',
+      userId: 'cand-1',
+      originalFilename: 'PHẠM CÔNG SỸ.pdf',
+      cvSkills: [{ skill: { name: 'NestJS' } }],
+    });
+
+    const draft = await service.draftOutreach('cand-1', { jobId: 'j1' });
+    expect(draft.hasContactEmail).toBe(true);
+    expect(draft.recipientEmail).toBe('hr@goldenowl.vn');
+    expect(draft.matchedSkills).toEqual(['NestJS']);
+    expect(draft.missingSkills).toEqual(['Docker']);
+    expect(draft.tailoredCvSummary).toContain('Golden Owl');
+
+    prismaMock.job.findUnique.mockResolvedValueOnce({
+      id: 'j1',
+      status: JobStatus.PUBLISHED,
+      company: { name: 'Golden Owl' },
+    });
+    prismaMock.cv.findUnique.mockResolvedValueOnce({ id: 'cv-1', userId: 'cand-1' });
+    prismaMock.application.findUnique.mockResolvedValueOnce(null);
+    prismaMock.application.create.mockResolvedValueOnce({
+      id: 'app-2',
+      status: ApplicationStatus.APPLIED,
+    });
+    prismaMock.auditLog.create.mockResolvedValueOnce({ id: 'log-1' });
+
+    const sent = await service.sendOutreach('cand-1', {
+      jobId: 'j1',
+      cvId: 'cv-1',
+      recipientEmail: 'hr@goldenowl.vn',
+      subject: draft.subject,
+      emailBody: draft.emailBody,
+      tailoredCvSummary: draft.tailoredCvSummary,
+    });
+    expect(sent.deliveryMode).toBe('LOCAL_OUTBOX');
+    expect(sent.mailtoUrl).toContain('mailto:hr%40goldenowl.vn');
   });
 });

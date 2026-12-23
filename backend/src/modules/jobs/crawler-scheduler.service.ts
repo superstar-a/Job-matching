@@ -90,7 +90,7 @@ export class CrawlerSchedulerService implements OnModuleInit, OnModuleDestroy {
       enabled: this.configService.get<boolean>('CRAWLER_AUTO_ENABLED', true),
       cron: this.configService.get<string>('CRAWLER_CRON', '0 */6 * * *'),
       defaultSource: this.configService.get<string>('CRAWLER_SOURCE', 'remotive'),
-      availableSources: ['vn-jobboard', 'remotive', 'arbeitnow'],
+      availableSources: ['uit-forum', 'fit-hcmus', 'remotive', 'arbeitnow', 'vn-jobboard'],
       lastSyncAt: lastLog?.createdAt ?? null,
       lastSyncMetadata: lastLog?.metadata ?? null,
     };

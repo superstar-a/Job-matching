@@ -16,6 +16,7 @@ describe('JobsService', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       delete: jest.fn(),
       upsert: jest.fn(),
     },
@@ -164,6 +165,7 @@ describe('JobsService', () => {
       totalScraped: 2,
       createdCount: 1,
       updatedCount: 1,
+      expiredClosedCount: 0,
     });
     expect(prismaMock.auditLog.create).toHaveBeenCalledTimes(1);
   });

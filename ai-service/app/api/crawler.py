@@ -31,6 +31,10 @@ def resolve_adapter(source_name: str) -> BaseJobCrawler:
         return PublicJobApiAdapter(source_name="remotive")
     if normalized == "arbeitnow":
         return PublicJobApiAdapter(source_name="arbeitnow")
+    if normalized == "uit-forum":
+        return PublicJobApiAdapter(source_name="uit-forum")
+    if normalized == "fit-hcmus":
+        return PublicJobApiAdapter(source_name="fit-hcmus")
     return HtmlJobBoardAdapter(source_name=normalized)
 
 

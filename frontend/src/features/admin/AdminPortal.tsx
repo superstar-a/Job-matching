@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Activity, Bot, Clock, ShieldAlert, Users } from 'lucide-react';
+import { Activity, Bot, Briefcase, Clock, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { jobsApi, usersApi } from '../../api/endpoints';
 import { fetchBackendHealth, type SystemHealth } from '../../api/healthApi';
-import type { AuthUser } from '../../types';
+import type { AuthUser, JobItem } from '../../types';
 
 interface CrawlerScheduleInfo {
   enabled: boolean;
@@ -14,9 +14,12 @@ interface CrawlerScheduleInfo {
 
 export default function AdminPortal() {
   const [users, setUsers] = useState<AuthUser[]>([]);
+  const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [jobQuery, setJobQuery] = useState('');
+  const [jobSourceFilter, setJobSourceFilter] = useState('');
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [schedule, setSchedule] = useState<CrawlerScheduleInfo | null>(null);
-  const [selectedSource, setSelectedSource] = useState('vn-jobboard');
+  const [selectedSource, setSelectedSource] = useState('uit-forum');
   const [crawlResult, setCrawlResult] = useState<string | null>(null);
   const [runningCrawler, setRunningCrawler] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -27,6 +30,15 @@ export default function AdminPortal() {
       setUsers(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Không thể tải danh sách người dùng.');
+    }
+  }, []);
+
+  const loadJobs = useCallback(async () => {
+    try {
+      const res = await jobsApi.search({});
+      setJobs(res.data);
+    } catch {
+      setJobs([]);
     }
   }, []);
 
@@ -41,9 +53,10 @@ export default function AdminPortal() {
 
   useEffect(() => {
     void loadUsers();
+    void loadJobs();
     void loadSchedule();
     void fetchBackendHealth().then(setHealth).catch(() => setHealth(null));
-  }, [loadUsers, loadSchedule]);
+  }, [loadUsers, loadJobs, loadSchedule]);
 
   const handleCrawler = async () => {
     setError(null);
@@ -53,7 +66,7 @@ export default function AdminPortal() {
       setCrawlResult(
         `Nguồn ${res.sourceName}: cào ${res.totalScraped} JD — tạo mới ${res.createdCount}, cập nhật chống trùng ${res.updatedCount}.`,
       );
-      await loadSchedule();
+      await Promise.all([loadSchedule(), loadJobs()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Chạy AI Crawler thất bại.');
     } finally {
@@ -102,9 +115,11 @@ export default function AdminPortal() {
               onChange={(e) => setSelectedSource(e.target.value)}
               className="px-3 py-2 text-xs rounded-xl border border-slate-300 bg-white"
             >
-              <option value="vn-jobboard">vn-jobboard (Mẫu nội bộ)</option>
+              <option value="uit-forum">UIT Forum Internship (JD thực tập VN)</option>
+              <option value="fit-hcmus">FIT HCMUS Tuyển dụng (ĐH KHTN TP.HCM)</option>
               <option value="remotive">Remotive Public API (JD IT thật)</option>
               <option value="arbeitnow">Arbeitnow Public API (JD IT thật)</option>
+              <option value="vn-jobboard">vn-jobboard (Mẫu nội bộ)</option>
             </select>
 
             <button
@@ -192,6 +207,92 @@ export default function AdminPortal() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <span className="flex items-center gap-2 font-bold text-slate-900 text-sm">
+            <Briefcase className="w-4 h-4 text-indigo-600" /> Quản lý tin tuyển dụng ({jobs.length})
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={jobQuery}
+              onChange={(e) => setJobQuery(e.target.value)}
+              placeholder="Tìm vị trí, công ty..."
+              className="px-3 py-1.5 text-xs rounded-xl border border-slate-300"
+            />
+            <select
+              aria-label="Lọc nguồn tin tuyển dụng"
+              value={jobSourceFilter}
+              onChange={(e) => setJobSourceFilter(e.target.value)}
+              className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white"
+            >
+              <option value="">Tất cả nguồn</option>
+              <option value="uit-forum">UIT Forum</option>
+              <option value="fit-hcmus">FIT HCMUS</option>
+              <option value="remotive">Remotive</option>
+              <option value="arbeitnow">Arbeitnow</option>
+              <option value="manual">HR đăng trực tiếp</option>
+            </select>
+          </div>
+        </div>
+        {jobs.length === 0 ? (
+          <p className="p-6 text-center text-xs text-slate-500">Chưa có tin tuyển dụng nào.</p>
+        ) : (
+          <table className="w-full text-sm text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Vị trí / Công ty</th>
+                <th className="px-4 py-3">Nguồn</th>
+                <th className="px-4 py-3">Hạn tuyển</th>
+                <th className="px-4 py-3 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {jobs
+                .filter((job) => {
+                  if (jobQuery.trim()) {
+                    const q = jobQuery.trim().toLowerCase();
+                    if (!`${job.title} ${job.company.name}`.toLowerCase().includes(q)) return false;
+                  }
+                  if (jobSourceFilter) {
+                    if (
+                      jobSourceFilter === 'manual'
+                        ? job.sourceType !== 'MANUAL'
+                        : job.sourceName !== jobSourceFilter
+                    ) {
+                      return false;
+                    }
+                  }
+                  return true;
+                })
+                .map((job) => (
+                <tr key={job.id}>
+                  <td className="px-4 py-3">
+                    <p className="font-semibold text-slate-900">{job.title}</p>
+                    <p className="text-xs text-slate-500">
+                      {job.company.name} • {job.location}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3 text-xs font-semibold text-indigo-700">{job.sourceName}</td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {job.expiresAt ? new Date(job.expiresAt).toLocaleDateString('vi-VN') : '—'}
+                  </td>
+                  <td className="px-4 py-3 text-right">
+                    <button
+                      type="button"
+                      onClick={() => void jobsApi.remove(job.id).then(loadJobs)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:underline"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" /> Xóa JD
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
     </div>
   );

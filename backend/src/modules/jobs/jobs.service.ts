@@ -17,6 +17,7 @@ export interface JobSearchParams {
   workMode?: WorkMode;
   location?: string;
   skill?: string;
+  sourceName?: string;
   minSalary?: number;
   page?: number;
   limit?: number;
@@ -45,39 +46,57 @@ export class JobsService {
     const limit = Math.min(50, Math.max(1, params.limit || 20));
     const skip = (page - 1) * limit;
 
-    const where: Prisma.JobWhereInput = { status: JobStatus.PUBLISHED };
+    const andFilters: Prisma.JobWhereInput[] = [
+      { status: JobStatus.PUBLISHED },
+      { OR: [{ expiresAt: null }, { expiresAt: { gte: new Date() } }] },
+    ];
 
     if (params.q && params.q.trim().length > 0) {
       const term = params.q.trim();
-      where.OR = [
-        { title: { contains: term, mode: 'insensitive' } },
-        { description: { contains: term, mode: 'insensitive' } },
-        { requirements: { contains: term, mode: 'insensitive' } },
-        { company: { name: { contains: term, mode: 'insensitive' } } },
-      ];
+      andFilters.push({
+        OR: [
+          { title: { contains: term, mode: 'insensitive' } },
+          { description: { contains: term, mode: 'insensitive' } },
+          { requirements: { contains: term, mode: 'insensitive' } },
+          { company: { name: { contains: term, mode: 'insensitive' } } },
+        ],
+      });
     }
 
     if (params.workMode) {
-      where.workMode = params.workMode;
+      andFilters.push({ workMode: params.workMode });
+    }
+
+    if (params.sourceName && params.sourceName.trim().length > 0) {
+      const src = params.sourceName.trim().toLowerCase();
+      if (src === 'manual') {
+        andFilters.push({ sourceType: JobSourceType.MANUAL });
+      } else {
+        andFilters.push({ sourceName: src });
+      }
     }
 
     if (params.location && params.location.trim().length > 0) {
-      where.location = { contains: params.location.trim(), mode: 'insensitive' };
+      andFilters.push({ location: { contains: params.location.trim(), mode: 'insensitive' } });
     }
 
     if (params.minSalary !== undefined && !Number.isNaN(params.minSalary)) {
-      where.salaryMax = { gte: params.minSalary };
+      andFilters.push({ salaryMax: { gte: params.minSalary } });
     }
 
     if (params.skill && params.skill.trim().length > 0) {
-      where.jobSkills = {
-        some: {
-          skill: {
-            normalizedName: { contains: normalizeSkill(params.skill) },
+      andFilters.push({
+        jobSkills: {
+          some: {
+            skill: {
+              normalizedName: { contains: normalizeSkill(params.skill) },
+            },
           },
         },
-      };
+      });
     }
+
+    const where: Prisma.JobWhereInput = { AND: andFilters };
 
     const [items, total] = await Promise.all([
       this.prisma.job.findMany({
@@ -300,6 +319,10 @@ export class JobsService {
         },
       });
 
+      const parsedExpiresAt = item.expires_at ? new Date(item.expires_at) : null;
+      const validExpiresAt =
+        parsedExpiresAt && !Number.isNaN(parsedExpiresAt.getTime()) ? parsedExpiresAt : undefined;
+
       const upserted = await this.prisma.job.upsert({
         where: {
           uq_jobs_source_external: {
@@ -317,6 +340,7 @@ export class JobsService {
           salaryMax: item.salary_max ?? undefined,
           minYearsExp: item.min_years_exp ?? 0,
           sourceUrl: item.source_url ?? undefined,
+          expiresAt: validExpiresAt,
         },
         create: {
           companyId: company.id,
@@ -332,6 +356,7 @@ export class JobsService {
           sourceName: item.source_name || sourceName,
           externalId: item.external_id,
           sourceUrl: item.source_url ?? undefined,
+          expiresAt: validExpiresAt,
           status: JobStatus.PUBLISHED,
         },
       });
@@ -350,16 +375,36 @@ export class JobsService {
       );
     }
 
+    const expiredClosed = await this.prisma.job.updateMany({
+      where: {
+        status: JobStatus.PUBLISHED,
+        expiresAt: { lt: new Date() },
+      },
+      data: { status: JobStatus.CLOSED },
+    });
+
     await this.prisma.auditLog.create({
       data: {
         userId: adminId,
         action: 'ADMIN_CRAWLER_SYNCED',
         resourceType: 'JOB',
-        metadata: { sourceName, totalScraped: scrapedJobs.length, createdCount, updatedCount },
+        metadata: {
+          sourceName,
+          totalScraped: scrapedJobs.length,
+          createdCount,
+          updatedCount,
+          expiredClosedCount: expiredClosed.count,
+        },
       },
     });
 
-    return { sourceName, totalScraped: scrapedJobs.length, createdCount, updatedCount };
+    return {
+      sourceName,
+      totalScraped: scrapedJobs.length,
+      createdCount,
+      updatedCount,
+      expiredClosedCount: expiredClosed.count,
+    };
   }
 
   private async syncJobSkills(

@@ -7,7 +7,12 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import type { AuthenticatedUser } from '../auth/types/auth.types';
 import { ApplicationsService } from './applications.service';
-import { CreateApplicationDto, UpdateApplicationStatusDto } from './dto/application.dto';
+import {
+  CreateApplicationDto,
+  DraftOutreachDto,
+  SendOutreachDto,
+  UpdateApplicationStatusDto,
+} from './dto/application.dto';
 
 @ApiTags('Applications')
 @ApiBearerAuth()
@@ -21,6 +26,24 @@ export class ApplicationsController {
   @ApiOperation({ summary: '[CANDIDATE] Nộp đơn ứng tuyển vào một việc làm' })
   apply(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateApplicationDto) {
     return this.applicationsService.apply(user.id, dto);
+  }
+
+  @Post('outreach/draft')
+  @Roles(Role.CANDIDATE)
+  @ApiOperation({
+    summary: '[CANDIDATE] AI tự soạn email & gợi ý tinh chỉnh CV theo JD để ứng viên duyệt trước khi gửi',
+  })
+  draftOutreach(@CurrentUser() user: AuthenticatedUser, @Body() dto: DraftOutreachDto) {
+    return this.applicationsService.draftOutreach(user.id, dto);
+  }
+
+  @Post('outreach/send')
+  @Roles(Role.CANDIDATE)
+  @ApiOperation({
+    summary: '[CANDIDATE] Xác nhận gửi đơn ứng tuyển đã duyệt & lưu vào bảng theo dõi',
+  })
+  sendOutreach(@CurrentUser() user: AuthenticatedUser, @Body() dto: SendOutreachDto) {
+    return this.applicationsService.sendOutreach(user.id, dto);
   }
 
   @Get('me')

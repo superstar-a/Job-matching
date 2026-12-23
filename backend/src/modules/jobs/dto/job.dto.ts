@@ -209,6 +209,10 @@ export class ScrapedJobInputDto {
   @IsArray()
   @IsString({ each: true })
   preferred_skills?: string[];
+
+  @IsOptional()
+  @IsString()
+  expires_at?: string | null;
 }
 
 export class RunCrawlerDto {
