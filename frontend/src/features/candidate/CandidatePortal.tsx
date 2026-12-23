@@ -57,6 +57,14 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
   const [locationFilter, setLocationFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
 
+  // AI Matches & Applications filters (instant client-side, zero extra API load)
+  const [matchQuery, setMatchQuery] = useState('');
+  const [matchSource, setMatchSource] = useState('');
+  const [matchLevel, setMatchLevel] = useState('');
+  const [matchWorkMode, setMatchWorkMode] = useState<WorkMode | ''>('');
+  const [appQuery, setAppQuery] = useState('');
+  const [appStatusFilter, setAppStatusFilter] = useState('');
+
   // Modals (Job detail, Application detail, AI Outreach Review)
   const [detailJob, setDetailJob] = useState<JobItem | null>(null);
   const [detailApp, setDetailApp] = useState<ApplicationItem | null>(null);
@@ -132,6 +140,32 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
   const activeCv = cvs.find((c) => c.id === selectedCvId) ?? null;
   const activeCvStatus = activeCv?.parseStatus ?? null;
   const hasPendingCv = cvs.some((c) => c.parseStatus === 'PENDING' || c.parseStatus === 'PROCESSING');
+
+  const filteredMatches = matches.filter((m) => {
+    if (matchQuery.trim()) {
+      const q = matchQuery.trim().toLowerCase();
+      const hay = `${m.job.title} ${m.job.company.name} ${m.job.location} ${(m.explanation.matched_skills ?? []).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (matchSource) {
+      if (matchSource === 'manual' ? m.job.sourceType !== 'MANUAL' : m.job.sourceName !== matchSource) {
+        return false;
+      }
+    }
+    if (matchLevel && m.explanation.recommendation !== matchLevel) return false;
+    if (matchWorkMode && m.job.workMode !== matchWorkMode) return false;
+    return true;
+  });
+
+  const filteredApplications = applications.filter((app) => {
+    if (appQuery.trim()) {
+      const q = appQuery.trim().toLowerCase();
+      const hay = `${app.job?.title ?? ''} ${app.job?.company.name ?? ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    if (appStatusFilter && app.status !== appStatusFilter) return false;
+    return true;
+  });
 
   useEffect(() => {
     if (!selectedCvId) {
@@ -592,15 +626,68 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
             )}
 
             <div className="space-y-3">
-              <h3 className="font-bold text-slate-900">
-                Việc làm AI gợi ý (Explainable Matching — {matches.length})
-              </h3>
-              {matches.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-slate-900">
+                  Việc làm AI gợi ý (Explainable Matching — {filteredMatches.length}/{matches.length})
+                </h3>
+              </div>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5 bg-white p-3.5 rounded-2xl border border-slate-200">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="text"
+                    value={matchQuery}
+                    onChange={(e) => setMatchQuery(e.target.value)}
+                    placeholder="Tìm vị trí, công ty, kỹ năng..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  />
+                </div>
+                <select
+                  aria-label="Lọc nguồn gợi ý AI"
+                  value={matchSource}
+                  onChange={(e) => setMatchSource(e.target.value)}
+                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="">Tất cả nguồn JD</option>
+                  <option value="uit-forum">UIT Forum</option>
+                  <option value="fit-hcmus">FIT HCMUS</option>
+                  <option value="remotive">Remotive</option>
+                  <option value="arbeitnow">Arbeitnow</option>
+                  <option value="manual">HR đăng trực tiếp</option>
+                </select>
+                <select
+                  aria-label="Lọc mức độ phù hợp AI"
+                  value={matchLevel}
+                  onChange={(e) => setMatchLevel(e.target.value)}
+                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="">Tất cả mức phù hợp</option>
+                  <option value="HIGH_FIT">Rất phù hợp (HIGH_FIT)</option>
+                  <option value="MODERATE_FIT">Khá phù hợp (MODERATE_FIT)</option>
+                  <option value="LOW_FIT">Ít phù hợp (LOW_FIT)</option>
+                </select>
+                <select
+                  aria-label="Lọc hình thức làm việc gợi ý AI"
+                  value={matchWorkMode}
+                  onChange={(e) => setMatchWorkMode(e.target.value as WorkMode | '')}
+                  className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white"
+                >
+                  <option value="">Tất cả hình thức</option>
+                  <option value="ONSITE">Onsite</option>
+                  <option value="HYBRID">Hybrid</option>
+                  <option value="REMOTE">Remote</option>
+                </select>
+              </div>
+
+              {filteredMatches.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-                  Tải lên CV để AI phân tích và xếp hạng các việc làm phù hợp nhất với giải thích chi tiết.
+                  {matches.length === 0
+                    ? 'Tải lên CV để AI phân tích và xếp hạng các việc làm phù hợp nhất với giải thích chi tiết.'
+                    : 'Không có việc làm gợi ý nào khớp bộ lọc hiện tại.'}
                 </div>
               ) : (
-                matches.map((m) => (
+                filteredMatches.map((m) => (
                   <div
                     key={m.id}
                     className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 shadow-sm"
@@ -685,21 +772,53 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
 
       {/* TAB 3: JOB TRACKER */}
       {tab === 'applications' && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          {applications.length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">Bạn chưa nộp đơn ứng tuyển nào.</p>
-          ) : (
-            <table className="w-full text-sm text-left">
-              <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Vị trí / Công ty</th>
-                  <th className="px-4 py-3">Trạng thái</th>
-                  <th className="px-4 py-3">Ghi chú HR</th>
-                  <th className="px-4 py-3 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {applications.map((app) => (
+        <div className="space-y-4">
+          <div className="grid sm:grid-cols-3 gap-3 bg-white p-4 rounded-2xl border border-slate-200">
+            <div className="sm:col-span-2 relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={appQuery}
+                onChange={(e) => setAppQuery(e.target.value)}
+                placeholder="Tìm theo vị trí hoặc tên công ty đã nộp..."
+                className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+            <select
+              aria-label="Lọc trạng thái ứng tuyển"
+              value={appStatusFilter}
+              onChange={(e) => setAppStatusFilter(e.target.value)}
+              className="px-3 py-2 text-sm rounded-xl border border-slate-300 bg-white"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="APPLIED">Đã nộp (APPLIED)</option>
+              <option value="REVIEWING">Đang xem xét (REVIEWING)</option>
+              <option value="INTERVIEW">Phỏng vấn (INTERVIEW)</option>
+              <option value="OFFER">Nhận Offer (OFFER)</option>
+              <option value="REJECTED">Từ chối (REJECTED)</option>
+              <option value="WITHDRAWN">Đã rút đơn (WITHDRAWN)</option>
+            </select>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            {filteredApplications.length === 0 ? (
+              <p className="p-8 text-center text-sm text-slate-500">
+                {applications.length === 0
+                  ? 'Bạn chưa nộp đơn ứng tuyển nào.'
+                  : 'Không có đơn ứng tuyển nào khớp bộ lọc.'}
+              </p>
+            ) : (
+              <table className="w-full text-sm text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Vị trí / Công ty</th>
+                    <th className="px-4 py-3">Trạng thái</th>
+                    <th className="px-4 py-3">Ghi chú HR</th>
+                    <th className="px-4 py-3 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredApplications.map((app) => (
                   <tr key={app.id}>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-900">{app.job?.title}</p>
@@ -738,6 +857,7 @@ export default function CandidatePortal({ user, onUserUpdated }: CandidatePortal
               </tbody>
             </table>
           )}
+          </div>
         </div>
       )}
 

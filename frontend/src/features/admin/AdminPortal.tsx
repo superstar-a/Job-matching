@@ -15,6 +15,8 @@ interface CrawlerScheduleInfo {
 export default function AdminPortal() {
   const [users, setUsers] = useState<AuthUser[]>([]);
   const [jobs, setJobs] = useState<JobItem[]>([]);
+  const [jobQuery, setJobQuery] = useState('');
+  const [jobSourceFilter, setJobSourceFilter] = useState('');
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [schedule, setSchedule] = useState<CrawlerScheduleInfo | null>(null);
   const [selectedSource, setSelectedSource] = useState('uit-forum');
@@ -208,8 +210,32 @@ export default function AdminPortal() {
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center gap-2 font-bold text-slate-900 text-sm">
-          <Briefcase className="w-4 h-4 text-indigo-600" /> Quản lý tin tuyển dụng ({jobs.length})
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <span className="flex items-center gap-2 font-bold text-slate-900 text-sm">
+            <Briefcase className="w-4 h-4 text-indigo-600" /> Quản lý tin tuyển dụng ({jobs.length})
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={jobQuery}
+              onChange={(e) => setJobQuery(e.target.value)}
+              placeholder="Tìm vị trí, công ty..."
+              className="px-3 py-1.5 text-xs rounded-xl border border-slate-300"
+            />
+            <select
+              aria-label="Lọc nguồn tin tuyển dụng"
+              value={jobSourceFilter}
+              onChange={(e) => setJobSourceFilter(e.target.value)}
+              className="px-3 py-1.5 text-xs rounded-xl border border-slate-300 bg-white"
+            >
+              <option value="">Tất cả nguồn</option>
+              <option value="uit-forum">UIT Forum</option>
+              <option value="fit-hcmus">FIT HCMUS</option>
+              <option value="remotive">Remotive</option>
+              <option value="arbeitnow">Arbeitnow</option>
+              <option value="manual">HR đăng trực tiếp</option>
+            </select>
+          </div>
         </div>
         {jobs.length === 0 ? (
           <p className="p-6 text-center text-xs text-slate-500">Chưa có tin tuyển dụng nào.</p>
@@ -224,7 +250,24 @@ export default function AdminPortal() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {jobs.map((job) => (
+              {jobs
+                .filter((job) => {
+                  if (jobQuery.trim()) {
+                    const q = jobQuery.trim().toLowerCase();
+                    if (!`${job.title} ${job.company.name}`.toLowerCase().includes(q)) return false;
+                  }
+                  if (jobSourceFilter) {
+                    if (
+                      jobSourceFilter === 'manual'
+                        ? job.sourceType !== 'MANUAL'
+                        : job.sourceName !== jobSourceFilter
+                    ) {
+                      return false;
+                    }
+                  }
+                  return true;
+                })
+                .map((job) => (
                 <tr key={job.id}>
                   <td className="px-4 py-3">
                     <p className="font-semibold text-slate-900">{job.title}</p>
