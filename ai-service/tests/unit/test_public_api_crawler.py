@@ -131,7 +131,9 @@ def test_parse_fit_hcmus_payload_extracts_vietnamese_jobs_and_skills() -> None:
     assert len(jobs) == 1
     assert jobs[0].external_id == "fit-hcmus-17727"
     assert jobs[0].company_name == "Golden Owl Corporation"
-    assert jobs[0].source_url == "https://www.fit.hcmus.edu.vn/vn/Default.aspx?tabid=292&newsid=17727"
+    assert (
+        jobs[0].source_url == "https://www.fit.hcmus.edu.vn/vn/Default.aspx?tabid=292&newsid=17727"
+    )
     assert "Python" in jobs[0].required_skills
     assert "FastAPI" in jobs[0].required_skills
 
